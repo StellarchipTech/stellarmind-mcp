@@ -1,0 +1,29 @@
+<section id="desktop">
+<p class="eyebrow">Step 3 · DataPro Desktop</p>
+<h2>A second extension drives DataPro Desktop</h2>
+<div class="grid2">
+<div class="panel">
+<p class="mono ptitle">datapro-desktop-mcp</p>
+<p class="lead2">Works in the APX-DataPro window open on the PC:</p>
+<ul>
+<li>Reads go to the app’s local backend on 127.0.0.1, with the same table API as DataPro Web</li>
+<li>Changes go through the app window over a local-only DevTools port, so tables appear on screen and unsaved-changes tracking stays right</li>
+<li>datapro_desktop_status starts DataPro with that port; if it is already open without it, the tool returns restart_required</li>
+<li>Never closes DataPro; never replaces a table, a workbook file or unsaved work</li>
+</ul>
+</div>
+<div class="panel">
+<p class="ptitle">Seven tools</p>
+<ul>
+<li><b>status</b>: installed, running, open workbook, tables</li>
+<li><b>import</b>: CSV files or a run’s dataset into a new table, then read back and checked cell by cell</li>
+<li><b>read_rows</b>, <b>describe_table</b>: rows and statistics from the values read back</li>
+<li><b>analyze</b>: investigated wafers vs lot peers, cross-checked against the source</li>
+<li><b>open_workbook</b>, <b>save_workbook</b>: stop on unsaved work and on an existing file</li>
+</ul>
+</div>
+</div>
+<p class="small note">Pilot run: 2,613 rows and 216,879 cells read back from DataPro Desktop, 0 mismatched. goose uses Desktop only when the user asks for it, never as a silent stand-in for DataPro Web.</p>
+<div class="foot"><p>Stellarmind Yield · technical overview</p><p class="pg"></p></div>
+<aside>DataPro Desktop (APX-DataPro 4.3.2) is an Electron app over a local backend with no sign-in. The connector reads tables through that backend and makes changes through the app's own window, the same actions a user's clicks trigger, so the workbook on screen and DataPro's unsaved-changes flag stay correct. DataPro runs as a single copy, and its DevTools port exists only when that copy was started with it: the extension starts DataPro itself (status with launch), and returns restart_required instead of closing an app the user already has open. Any local program can use that port while DataPro runs, so this suits a personal PC. DataPro's own datapro-app link for adding a CSV fails in 4.3.2, which is why the connector loads data through the window. A run imported here enables the report's DataPro comparison section with source desktop.</aside>
+</section>

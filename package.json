@@ -1,0 +1,49 @@
+{
+  "name": "stellarmind-yield-mcp",
+  "version": "0.2.0",
+  "private": true,
+  "description": "MCP servers for wafer-yield investigation: Stellarmind Yield (YMSPro + DataPro Web + PowerPoint report) and DataPro Desktop (drives the APX-DataPro app open on the PC).",
+  "type": "module",
+  "bin": {
+    "stellarmind-yield": "dist/server.js",
+    "datapro-desktop-mcp": "dist/desktop-server.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "dev": "tsx src/server.ts",
+    "test": "vitest run",
+    "login": "tsx scripts/login.ts",
+    "e2e": "tsx scripts/mcp-e2e.ts",
+    "check-secrets": "tsx scripts/check-secrets.ts",
+    "start:desktop": "node dist/desktop-server.js",
+    "dev:desktop": "tsx src/desktop-server.ts",
+    "e2e:desktop": "node scripts/desktop-e2e.mjs",
+    "prepack": "npm run build"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "csv-parse": "^7.0.3",
+    "jszip": "^3.10.2",
+    "playwright-core": "^1.65.2",
+    "pptxgenjs": "^4.0.1",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "files": [
+    "dist/**/*.js",
+    "config/environments.json",
+    "config/sources.example.json",
+    "config/products/*.json",
+    "README.md"
+  ]
+}

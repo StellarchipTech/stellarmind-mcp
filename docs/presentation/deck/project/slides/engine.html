@@ -1,0 +1,14 @@
+<section id="engine">
+<p class="eyebrow">Steps 2–3 · Yield trend and drill-down</p>
+<h2>Fixed definitions, no invented numbers</h2>
+<div class="grid3">
+<div class="card"><h3>Yield</h3><p class="small">PassDie / TestDie × 100 per wafer-test record. Retests stay distinct by record ID unless a latest- or first-per-wafer policy is chosen.</p></div>
+<div class="card"><h3>Recent window</h3><p class="small">Last 30 calendar days by test time, CP1 and CP2. An empty window returns no_recent_tests and the latest populated period of the same length.</p></div>
+<div class="card"><h3>Data source</h3><p class="small">Live YMSPro when it carries the product, otherwise the product’s configured YMSPro export. The result says which and why.</p></div>
+<div class="card"><h3>Low-yield screen</h3><p class="small">YMS’s LowYieldFlag is kept apart from an analytical screen: stage-specific P05 of the prior 90 days. Under 30 baseline records, no threshold is set.</p></div>
+<div class="card"><h3>Peer comparison</h3><p class="small">Each chosen record against the other wafers of its lot at the same stage. Fail bins are ranked by excess pp over the peer mean.</p></div>
+<div class="card"><h3>Findings</h3><p class="small">Observed loss, suspected cause and evidence needed, kept apart. Missing drill-down data, such as wafer maps or probe sites, is listed.</p></div>
+</div>
+<div class="foot"><p>Stellarmind Yield · technical overview</p><p class="pg"></p></div>
+<aside>yms_get_yield pulls the records through the YMSPro CP yield API, stores the exact export under a content-hash dataset ID and computes the weekly trend and candidates. yms_investigate_wafers then drills into chosen records: the gap to same-lot peers, fail bins ranked by excess percentage points, and which drill-down fields exist (tester, prober, probe card, test program, probe site, wafer map). A suspected cause is never reported as a confirmed root cause.</aside>
+</section>

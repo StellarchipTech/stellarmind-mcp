@@ -1,0 +1,19 @@
+<section id="tools">
+<p class="eyebrow">Tool contracts</p>
+<h2>Four steps, six typed tools</h2>
+<table class="contracts">
+<colgroup><col style="width:80px"><col style="width:360px"><col style="width:640px"><col style="width:584px"></colgroup>
+<thead><tr><th>Step</th><th>Tool</th><th>Takes → returns</th><th>Guarantee</th></tr></thead>
+<tbody>
+<tr><td class="stepcell">1</td><td class="tool">yms_open_session</td><td>environment → account, products, DataPro Web reachability</td><td>No credentials in or out; no session means login_required</td></tr>
+<tr><td class="stepcell">2</td><td class="tool">yms_get_yield</td><td>product, stages, window, retest policy → run_id, dataset_id, weekly trend, candidates</td><td>Empty window: no_recent_tests plus the latest populated period</td></tr>
+<tr><td class="stepcell">3</td><td class="tool">yms_investigate_wafers</td><td>run_id, up to 10 wafer tests → peer gap, excess bins, evidence found and missing</td><td>Observed loss, suspected cause and evidence needed kept apart</td></tr>
+<tr><td class="stepcell">3</td><td class="tool">datapro_import</td><td>run_id → workbook link, table ID, verification report</td><td>Idempotent by checksum; every cell verified; never overwrites</td></tr>
+<tr><td class="stepcell">3</td><td class="tool">datapro_analyze</td><td>run_id, preset or custom spec → peer comparison, cross-check, chart spec</td><td>Computed from DataPro read-back, checked against the export</td></tr>
+<tr><td class="stepcell">4</td><td class="tool">report_create_pptx</td><td>run_id, sections in any order → .pptx path, slide outline, deck check</td><td>Rendered only from the run record, then reopened and checked; never replaces a file</td></tr>
+</tbody>
+</table>
+<p class="small note">Every result carries an explicit status, such as login_required or no_recent_tests. DataPro Desktop has seven tools of its own.</p>
+<div class="foot"><p>Stellarmind Yield · technical overview</p><p class="pg"></p></div>
+<aside>The server's MCP instructions tell the client the order and the rules, and each tool's zod schema constrains its inputs. Failures map to statuses instead of empty results: an expired session is always login_required, never zero wafers. Results also carry the filters applied and the record counts, so the client can state exactly what was analysed. The report has no fixed length: goose picks the sections and their order, and a section without verified data returns not_ready.</aside>
+</section>

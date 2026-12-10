@@ -1,0 +1,28 @@
+<section id="next" class="dark">
+<p class="eyebrow">Limits and next steps</p>
+<h2>Ready for a Windows pilot</h2>
+<div class="cols2">
+<div>
+<h3>Known limits</h3>
+<ul>
+<li>The pilot product is read from a YMSPro export: the demo YMSPro lacks it</li>
+<li>No wafer-map or probe-site retrieval yet</li>
+<li>DataPro’s native charts are not mapped</li>
+<li>goose’s own PowerPoint skill can edit the deck after the server’s check</li>
+<li>DataPro Desktop can be driven only when the extension started it</li>
+</ul>
+</div>
+<div>
+<h3>Next steps</h3>
+<ul>
+<li>Publish the package to the company npm registry</li>
+<li>Map the wafer-map and probe-site endpoints</li>
+<li>Lock the deck: checksum in the run record, verified on read</li>
+<li>Use DataPro’s native statistics and charts</li>
+<li>Pilot on products that are live in YMSPro</li>
+</ul>
+</div>
+</div>
+<div class="foot"><p>Stellarmind Yield · technical overview</p><p class="pg"></p></div>
+<aside>Every limit here is also stated in the tool results. The deck-locking step comes from the pilot run, where goose's own PowerPoint skill added text to the generated deck after the server had checked it. DataPro Desktop opens its connector port only when it is started with it; if the user already has DataPro open, the extension asks them to save and close it and then starts it again, rather than closing it itself.</aside>
+</section>

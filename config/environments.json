@@ -1,0 +1,18 @@
+{
+  "$comment": "Shipped default. Override per user with %APPDATA%\\StellarmindYield\\environments.json or STELLARMIND_ENV_FILE. Relative profileDir values live under %LOCALAPPDATA%\\StellarmindYield.",
+  "defaultEnvironment": "demo",
+  "environments": {
+    "demo": {
+      "label": "Stellar demo (Apexis YMSPro + DataPro Web)",
+      "baseUrl": "https://demo.stellarchip.tech",
+      "ymsHome": "/yms#/summary/table",
+      "ymsBinYieldPage": "/yms#/cp/SingleProduct/binYield",
+      "ssoLogin": "/sso#/login/",
+      "dataproHome": "/drilldown#/drilldown/workbooklist",
+      "ssoAssetPathFix": true,
+      "browserChannel": "msedge",
+      "profileDir": "profiles/demo",
+      "cdpPort": 9333
+    }
+  }
+}

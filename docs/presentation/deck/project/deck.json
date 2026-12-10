@@ -1,0 +1,20 @@
+{
+  "v": 5,
+  "createdOnFiles": { "v": 1, "at": "2026-12-08T05:24:14Z" },
+  "lists": "css",
+  "format": { "v": 1, "shared": ["project/deck.css"] },
+  "title": "Stellarmind Yield: MCP server technical overview",
+  "cover": "cover",
+  "order": ["cover", "arch", "tools", "session", "engine", "datapro", "desktop", "report", "setup", "next"],
+  "sections": {
+    "s1": { "description": "What the servers are, their architecture and the tool contracts", "start": "cover" },
+    "s2": { "description": "The four workflow steps: session, yield and drill-down logic, DataPro Web and Desktop, report", "start": "session" },
+    "s3": { "description": "Installing both extensions in goose, then known limits and next steps", "start": "setup" }
+  },
+  "faces": {
+    "space-grotesk": { "family": "Space Grotesk", "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&display=swap" },
+    "inter": { "family": "Inter", "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" },
+    "jetbrains-mono": { "family": "JetBrains Mono", "href": "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" }
+  },
+  "designSystems": []
+}

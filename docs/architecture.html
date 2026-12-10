@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stellarmind Yield architecture</title>
+<meta name="claude:search" content="Architecture diagram and workflow graph for a stdio MCP server that goose uses to investigate wafer yield in YMSPro, compare wafers with peers in DataPro Web and render a three-slide PowerPoint. Shows the server's modules in layers, the browser session and local files, then the six tool calls in order with the IDs passed between them and the status each can return. Drawn as a clean engineering datasheet in cobalt and white.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* VOICE work: a technical reference for engineers who run or extend the server
+   IDEA an engineering datasheet: title strip, exact panels on one grid, numbered figures with captions
+   PICTURE two hand-drawn SVG figures: the layered process architecture, and the six-call workflow route
+   COLOUR white ground, near-black ink, cobalt #1240e0 for the goose-to-tool route, pale #eef2ff zones, burnt orange for failure statuses
+   TYPE Space Grotesk 600 for titles and box names, Inter for text, JetBrains Mono for files and tool names
+   LAYOUT cobalt strip with title and key figures; then full-width figure panels, each followed by its table */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0f1a,#e8ecff);--mute:light-dark(#4a5068,#a3abc9);--zone:light-dark(#eef2ff,#141a33);--card:light-dark(#ffffff,#0f1426);--blue:light-dark(#1240e0,#86a2ff);--warn:light-dark(#b93d0a,#ff9d6b);--rule:light-dark(#d5dbef,#283152);--strip:light-dark(#1240e0,#0d2a9a)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.strip{background:var(--strip);color:#fff}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px);max-width:20ch}
+h2{font-size:clamp(22px,2.4vw,28px);max-width:38ch}
+.lede{font-size:17px;max-width:66ch;margin:14px 0 0;color:#dfe6ff}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:1px;background:rgba(255,255,255,.28);border:1px solid rgba(255,255,255,.28);margin:28px 0 0}
+.facts div{background:var(--strip);padding:12px 14px}
+.facts b{display:block;font:600 clamp(24px,3vw,32px)/1.1 "Space Grotesk",sans-serif;white-space:nowrap}
+.facts span{font-size:13px;color:#dfe6ff}
+nav{display:flex;flex-wrap:wrap;gap:4px 22px;padding:12px max(5vw,16px);border-bottom:1px solid var(--rule);font-size:15px}
+nav a{color:var(--blue);text-decoration:none;font-weight:500;padding:10px 0}
+nav a:hover,nav a:focus-visible{text-decoration:underline}
+section+section{border-top:1px solid var(--rule)}
+.head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,26em);gap:12px 40px;align-items:end;margin-bottom:20px}
+.head p{margin:0;color:var(--mute);font-size:15px}
+.fn{font:600 13px Inter,sans-serif;color:var(--blue);margin:0 0 8px}
+figure{margin:0}
+.scroll{overflow-x:auto;background:var(--zone);border:1px solid var(--rule)}
+.scroll svg{display:block;width:100%;height:auto}
+#f1{min-width:1060px}
+#f2{min-width:1060px}
+figcaption{font-size:15px;color:var(--mute);max-width:80ch;margin-top:12px}
+figcaption code,td code,p code{font:13px "JetBrains Mono",monospace;color:var(--ink);overflow-wrap:anywhere}
+.zn{fill:var(--zone)}
+.zo{fill:none;stroke:var(--rule)}
+.bx{fill:var(--card);stroke:var(--ink);stroke-width:1.1}
+.bk{fill:var(--card);stroke:var(--blue);stroke-width:2}
+.cd{fill:var(--card);stroke:var(--warn);stroke-width:1.3;stroke-dasharray:5 3}
+.pl{fill:var(--card);stroke:var(--blue);stroke-width:1.3}
+.bd{fill:color-mix(in srgb,var(--blue) 12%,var(--card))}
+.ln{fill:none;stroke:var(--ink);stroke-width:1.3}
+.lb{fill:none;stroke:var(--blue);stroke-width:2.2}
+.lw{fill:none;stroke:var(--warn);stroke-width:1.3;stroke-dasharray:4 3}
+.ld{fill:none;stroke:var(--blue);stroke-width:1.2;stroke-dasharray:2 3}
+.mk{fill:var(--ink)}
+.mkb{fill:var(--blue)}
+.mkw{fill:var(--warn)}
+svg text{font-family:Inter,sans-serif}
+.tt{font:600 13px "Space Grotesk",Inter,sans-serif;fill:var(--ink)}
+.ts{font-size:12px;fill:var(--mute)}
+.tb{font:600 11.5px "JetBrains Mono",monospace;fill:var(--blue)}
+.tw{font:600 12px "JetBrains Mono",monospace;fill:var(--warn)}
+.pt{font:600 11px "JetBrains Mono",monospace;fill:var(--blue)}
+.zl{font-size:12px;font-weight:600;fill:var(--blue)}
+.gh{font-size:12px;font-weight:600;fill:var(--ink)}
+.al{font-size:12px;fill:var(--ink);paint-order:stroke;stroke:var(--zone);stroke-width:4px;stroke-linejoin:round}
+.bt{font-size:12px;fill:var(--ink)}
+svg .m{font-family:"JetBrains Mono",monospace}
+.tt.m{font-size:12.5px}
+.ts.m{font-size:12px;fill:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-top:8px}
+th{text-align:left;font:600 13px Inter,sans-serif;color:var(--mute);border-bottom:1.5px solid var(--ink);padding:8px 12px 8px 0}
+td{border-bottom:1px solid var(--rule);padding:10px 12px 10px 0;vertical-align:top}
+td:first-child code{color:var(--warn);font-weight:600;white-space:nowrap}
+.ok td:first-child code{color:var(--blue)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 40px}
+.note{font-size:14px;color:var(--mute);margin:14px 0 0}
+@media(max-width:860px){.head,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:block;border:0;padding:3px 0}.stack td::before{content:attr(data-l);display:block;font-size:13px;color:var(--mute)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="strip band">
+  <div class="wrap">
+    <h1>Stellarmind Yield: MCP server and workflow</h1>
+    <p class="lede">goose calls six stdio tools in a fixed order and passes only IDs between them. The rows travel through local files and through two Playwright adapters that drive one dedicated Edge profile against YMSPro and DataPro Web.</p>
+    <div class="facts">
+      <div><b>6</b><span>MCP tools over stdio</span></div>
+      <div><b>2</b><span>portals: YMSPro, DataPro Web</span></div>
+      <div><b>1</b><span>dedicated Edge profile per environment</span></div>
+      <div><b>900 s</b><span>goose extension timeout</span></div>
+      <div><b>17 + 15</b><span>unit tests + live e2e checks</span></div>
+    </div>
+  </div>
+</header>
+<nav aria-label="Sections"><a href="#architecture">Architecture</a><a href="#workflow">Workflow graph</a><a href="#statuses">Statuses</a><a href="#guarantees">Guarantees</a></nav>
+
+<section class="band" id="architecture"><div class="wrap">
+  <div class="head">
+    <div><p class="fn">Figure 1 · Architecture</p><h2>Everything outside goose runs in one Node process and one browser session</h2></div>
+    <p>Blue marks the route a tool call takes from goose to its handler. Below the handlers, domain logic and the portal adapters share a single <code>PortalSession</code>.</p>
+  </div>
+  <figure>
+    <div class="scroll"><svg id="f1" viewBox="0 0 1200 880" role="img" aria-label="goose Desktop talks to the MCP server over stdio. server.ts dispatches to three tool modules, which use core logic, the DataPro pipeline and the deck renderer. YmsPro and DataProWeb adapters share one PortalSession that drives a dedicated Edge profile against YMSPro and DataPro Web. A side column lists the config files read and the data files written."></svg></div>
+    <figcaption><code>tools/yms.ts</code> fetches rows through the <code>YmsPro</code> adapter (left edge), then computes yield and investigations in <code>core/</code>. The DataPro pipeline reuses <code>core/</code> for the peer comparison. <code>tools/runtime.ts</code> creates the adapters and keeps one session per environment. Its <code>guard()</code> turns errors into statuses.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band" id="workflow"><div class="wrap">
+  <div class="head">
+    <div><p class="fn">Figure 2 · Workflow graph</p><h2>Six calls in order, IDs only; the rows stay on disk and in DataPro Web</h2></div>
+    <p>Pills show what goose passes to the next call. Dashed cards show the status each step returns when something is missing, and what happens next.</p>
+  </div>
+  <figure>
+    <div class="scroll"><svg id="f2" viewBox="0 0 1190 356" role="img" aria-label="Workflow: yms_open_session, yms_get_yield, yms_investigate_wafers, datapro_import, datapro_analyze, report_create_pptx, in that order. goose passes product, then run_id and dataset_id, then run_id, run_id and table_id, and run_id. The first three run against YMSPro or the configured export, the next two against DataPro Web, the last writes a local pptx. Every step from yms_get_yield on records itself under data/runs."></svg></div>
+    <figcaption>Example request: “Show the recent ProductCS yield trend, investigate the lowest-yield wafers, compare them with their peers in DataPro Web, and generate a three-slide PowerPoint.” The engineer names no tools, files or browser steps. In the demo, ProductCS is not in live YMSPro, so step 2 uses the configured export (2,613 records, 2023-03-24 to 2023-06-21). The recent window is empty, so step 2 returns <code>no_recent_tests</code> first and then continues on the export period, labelled historical.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band" id="statuses"><div class="wrap">
+  <div class="head">
+    <div><h2>Every result says what happened, including what did not</h2></div>
+    <p>Each result also carries the filters applied, record counts and missing evidence.</p>
+  </div>
+  <table class="stack">
+    <thead><tr><th>Status</th><th>Returned by</th><th>Meaning</th><th>Next step</th></tr></thead>
+    <tbody>
+      <tr class="ok"><td><code>ok</code></td><td>all tools</td><td>The step ran with the filters reported.</td><td>goose passes the returned IDs to the next call.</td></tr>
+      <tr><td><code>login_required</code></td><td>any tool</td><td>The session is missing or expired, so nothing was queried. Never reported as zero wafers.</td><td>The sign-in page opens in the dedicated Edge window. Sign in, then ask goose to continue, or call <code>yms_open_session</code> with <code>wait_for_login_minutes</code>.</td></tr>
+      <tr><td><code>no_recent_tests</code></td><td><code>yms_get_yield</code></td><td>The requested window has no tests. The actual dates are returned.</td><td>Historical data is never substituted silently: goose says so, then may continue on the export period labelled historical.</td></tr>
+      <tr><td><code>product_not_found</code></td><td><code>yms_get_yield</code></td><td>The product is not in live YMSPro and no export is configured.</td><td>Lists the products YMSPro does have.</td></tr>
+      <tr class="ok"><td><code>already_imported</code></td><td><code>datapro_import</code></td><td>The same checksum was imported before.</td><td>Returns the existing workbook. Nothing is uploaded or overwritten.</td></tr>
+      <tr><td><code>upload_timeout</code></td><td><code>datapro_import</code></td><td>No upload confirmation, and no table appeared within 60 s of polling.</td><td>The temporary workspace stays open. A retry with the same <code>dataset_id</code> looks there before uploading again.</td></tr>
+      <tr><td><code>workspace_limit</code></td><td><code>datapro_import</code>, <code>datapro_analyze</code></td><td>All 5 DataPro Web workspaces for this user are open.</td><td>Lists them. Close one with <code>npx tsx scripts/dp-workspaces.ts demo close &lt;id&gt;</code>.</td></tr>
+      <tr><td><code>not_ready</code></td><td><code>datapro_analyze</code>, <code>report_create_pptx</code></td><td>An earlier step has no verified result for this <code>run_id</code>.</td><td>The result names what is missing, so goose runs that step first.</td></tr>
+      <tr><td><code>error</code></td><td>any tool</td><td>Any other failure. The message passes through redaction.</td><td>Read the message and the stderr log.</td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<section class="band" id="guarantees"><div class="wrap">
+  <div class="head">
+    <div><h2>Where each guarantee is enforced, and the check that proves it</h2></div>
+    <p>Last recorded results from the README. Runs from goose itself are in <code>docs/EVIDENCE.md</code>.</p>
+  </div>
+  <table class="stack">
+    <thead><tr><th>Guarantee</th><th>Enforced in</th><th>Checked by</th></tr></thead>
+    <tbody>
+      <tr><td>stdout carries MCP messages only</td><td><code>server.ts</code>, <code>util/log.ts</code></td><td><code>node scripts/stdio-check.mjs</code>: 6 tools listed, 3 stdout lines, all JSON-RPC</td></tr>
+      <tr><td>The session token is never returned, logged or written to disk</td><td><code>browser/session.ts</code>, <code>util/redact.ts</code></td><td><code>npm run check-secrets</code>: 46 files, 0 hits</td></tr>
+      <tr><td>An expired session is <code>login_required</code>, never an empty result</td><td><code>tools/runtime.ts</code> <code>guard()</code></td><td><code>npm test</code>, one check with a live expired token</td></tr>
+      <tr><td>An import never duplicates or overwrites</td><td><code>datapro/importer.ts</code> checksum ledger</td><td><code>npm test</code>: timeout retried without a second upload; <code>npm run e2e</code>: retries don't duplicate</td></tr>
+      <tr><td>Every imported cell matches the export</td><td><code>datapro/verify.ts</code></td><td><code>npm run e2e</code>: import verified</td></tr>
+      <tr><td>Peer comparison values match the export</td><td><code>datapro/analyze.ts</code></td><td><code>npm run e2e</code>: DataPro cross-check; S9252022_16 CP1 41.12% vs 87.43% for 24 lot peers</td></tr>
+      <tr><td>The deck uses verified results only, and opens</td><td><code>tools/report.ts</code>, <code>report/deck.ts</code></td><td><code>npm run e2e</code>: three-slide deck that python-pptx can open</td></tr>
+    </tbody>
+  </table>
+  <p class="note">Known limits: no wafer maps or probe-site data (listed as missing evidence), and no native DataPro chart; the comparison is computed from the table read back from DataPro Web and drawn in the deck.</p>
+</div></section>
+
+<script>
+{
+const e=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const T=(x,y,s,c,a)=>`<text x="${x}" y="${y}" class="${c}"${a?` text-anchor="${a}"`:''}>${e(s)}</text>`;
+const B=(x,y,w,h,t,ls,c,tm,lm)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" class="${c||'bx'}"/>`+T(x+12,y+20,t,'tt'+(tm?' m':''))+ls.map((l,i)=>T(x+12,y+38+i*16,l,'ts'+(lm?' m':''))).join('');
+const L=(p,c,m)=>`<polyline points="${p}" class="${c||'ln'}" marker-end="url(#${m})"/>`;
+const Z=(x,y,w,h,l)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" class="zn"/><rect x="${x}" y="${y}" width="${w}" height="${h}" class="zo"/>`+T(x+14,y+22,l,'zl');
+const D=p=>`<defs>${[['k','mk'],['b','mkb'],['w','mkw']].map(([n,c])=>`<marker id="${p}${n}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="${c}"/></marker>`).join('')}</defs>`;
+
+/* Figure 1: architecture */
+const files=[
+ ['config/environments.json','portal URLs, profile, CDP port'],
+ ['config/sources.json','export per product, fallback only'],
+ ['config/products/<product>.json','bin legend and categories'],
+ ['YMSPro export CSV','ProductCS: 2,613 records'],
+ ['data/runs/<run_id>/','run record, every tool step'],
+ ['data/datasets/<dataset_id>/','canonical CSV, DataPro ledger'],
+ ['data/reports/','<product>_yield_<run_id>.pptx'],
+ ['.profiles/<environment>/','Edge profile; the session lives here']];
+let a=D('a');
+a+=Z(10,10,860,104,"Engineer's PC · goose Desktop");
+a+=B(40,44,200,52,'Engineer',['asks in plain language']);
+a+=B(320,44,240,52,'goose Desktop',['agent · tool timeout 900 s'],'bk');
+a+=B(600,44,240,52,'config.yaml',['extension stellarmind-yield'],'bx',1);
+a+=L('240,70 318,70','ln','ak')+T(279,62,'prompt','al','middle');
+a+=L('600,70 562,70','ln','ak')+T(581,62,'loads','al','middle');
+a+=Z(10,130,860,590,'MCP server process · node dist/server.js');
+a+=L('440,96 440,168','lb','ab')+T(452,124,'stdio · JSON-RPC','al')+T(452,150,'stdout: MCP messages only','al');
+a+=B(40,170,520,70,'server.ts',['McpServer + StdioServerTransport · registerTool × 6','zod input schemas · respond(guard()) returns a JSON status'],'bk',1);
+a+=B(600,170,240,70,'util/log.ts · redact.ts',['stderr: redacted JSON lines','no tokens, no cookies'],'bx',1);
+a+=L('560,205 598,205','ln','ak');
+a+=L('160,240 160,288','lb','ab')+L('440,240 440,288','lb','ab')+L('520,240 520,264 720,264 720,288','lb','ab')+T(172,268,'dispatch by tool name','al');
+a+=B(40,290,240,86,'tools/yms.ts',['yms_open_session','yms_get_yield','yms_investigate_wafers'],'bk',1,1);
+a+=B(320,290,240,86,'tools/datapro.ts',['datapro_import','datapro_analyze'],'bk',1,1);
+a+=B(600,290,240,86,'tools/report.ts',['report_create_pptx'],'bk',1,1);
+a+=L('160,376 160,418','ln','ak')+T(172,402,'compute','al');
+a+=L('440,376 440,418','ln','ak')+T(452,402,'import, analyze','al');
+a+=L('720,376 720,418','ln','ak')+T(732,402,'render','al');
+a+=B(40,420,240,66,'core/',['yield · investigate · dataset','products · runs · stats'],'bx',1);
+a+=B(320,420,240,66,'datapro/',['importer · verify · analyze','checksum ledger, cell checks'],'bx',1);
+a+=B(600,420,240,66,'report/deck.ts',['pptxgenjs renders 3 slides','JSZip reopens and checks'],'bx',1);
+a+=L('320,453 282,453','ln','ak')+T(301,446,'uses','al','middle');
+a+=L('40,333 24,333 24,558 38,558','ln','ak');
+a+=L('440,486 440,528','ln','ak')+T(452,512,'drives','al');
+a+=B(40,530,240,56,'yms/adapter.ts',['YmsPro: bin-yield pages'],'bx',1);
+a+=B(320,530,240,56,'datapro/adapter.ts',['DataProWeb: workbooks, tables'],'bx',1);
+a+=B(600,530,240,56,'tools/runtime.ts',['DefaultRuntime builds adapters'],'bx',1);
+a+=L('600,558 562,558','ln','ak');
+a+=L('160,586 160,628','ln','ak')+L('440,586 440,628','ln','ak')+L('720,586 720,628','ln','ak')+T(708,612,'one session per environment','al','end');
+a+=B(40,630,800,66,'browser/session.ts · PortalSession',['playwright-core persistent Edge context · headless unless someone has to sign in','a missing or expired session raises LoginRequiredError, returned as login_required'],'bx',1);
+a+=Z(10,740,860,130,'Browser and portal · demo environment');
+a+=L('290,696 290,774','ln','ak')+T(302,732,'launches, drives','al');
+a+=B(40,776,280,74,'Dedicated Edge profile',['.profiles/demo · CDP port 9333','cookie never leaves this process']);
+a+=`<rect x="400" y="776" width="440" height="32" rx="4" class="bx"/>`+T(412,797,'YMSPro','tt')+T(472,797,'CP bin-yield pages, products, bin legend','ts');
+a+=`<rect x="400" y="818" width="440" height="32" rx="4" class="bx"/>`+T(412,839,'DataPro Web','tt')+T(506,839,'private workbooks · 5 open workspaces per user','ts');
+a+=L('320,792 398,792','ln','ak')+L('320,834 398,834','ln','ak')+T(359,784,'HTTPS','al','middle');
+a+=Z(890,130,300,740,'Local files · project folder');
+a+=T(905,178,'Read','gh');
+files.slice(0,4).forEach((f,i)=>{a+=B(905,188+i*60,270,50,f[0],[f[1]],'bx',1)});
+a+=T(905,452,'Written','gh');
+files.slice(4).forEach((f,i)=>{a+=B(905,462+i*60,270,50,f[0],[f[1]],'bx',1)});
+a+=T(905,770,'Checked','gh');
+a+=B(905,780,270,70,'npm run check-secrets',['last run: 46 files, 0 token hits','goose logs, sessions and data/'],'bx',1);
+document.getElementById('f1').innerHTML=a;
+
+/* Figure 2: workflow graph */
+const X=i=>24+i*194, C=i=>X(i)+86;
+const st=[
+ ['yms_open_session','reuses the Edge sign-in','account, products, slots'],
+ ['yms_get_yield','30 days by test time','CP1 and CP2 apart'],
+ ['yms_investigate_wafers','peers: same lot, stage','fail bins by excess pp'],
+ ['datapro_import','private workbook','every cell verified'],
+ ['datapro_analyze','reads the table back','cross-checks the export'],
+ ['report_create_pptx','3 slides, verified data','reopened and checked']];
+const cards=[
+ ['login_required','any tool can return it','sign in in the Edge','window, then continue'],
+ ['no_recent_tests','empty window: real dates','goes on with the export','period as historical'],
+ ['missing evidence','no wafer maps or','probe-site data: listed,','never guessed'],
+ ['upload_timeout','table polled for 60 s;','a retry looks there','before uploading again'],
+ ['workspace_limit','all 5 DataPro Web','workspaces in use;','lists them to close'],
+ ['not_ready','an earlier step is','not verified; the deck','waits for it']];
+const ids=['product','run_id · dataset_id','run_id','run_id · table_id','run_id'];
+let b=D('b');
+cards.forEach((c,i)=>{
+ b+=`<rect x="${X(i)}" y="16" width="172" height="84" rx="4" class="cd"/>`+T(X(i)+12,36,c[0],'tw');
+ c.slice(1).forEach((l,j)=>{b+=T(X(i)+12,54+j*16,l,'ts')});
+ b+=L(`${C(i)},140 ${C(i)},102`,'lw','bw');
+});
+st.forEach((s,i)=>{
+ b+=`<rect x="${X(i)}" y="140" width="172" height="96" rx="4" class="bk"/>`+T(X(i)+10,164,s[0],'tb');
+ b+=T(X(i)+10,188,s[1],'bt')+T(X(i)+10,206,s[2],'ts');
+});
+ids.forEach((t,i)=>{
+ const g=X(i)+183, w=Math.round(t.length*6.7+18);
+ b+=L(`${X(i)+172},224 ${X(i+1)-2},224`,'lb','bb');
+ b+=`<line x1="${g}" y1="130" x2="${g}" y2="222" class="ld"/>`;
+ b+=`<rect x="${g-w/2}" y="108" width="${w}" height="22" rx="11" class="pl"/>`+T(g,123,t,'pt','middle');
+});
+[[0,3,'YMSPro, or the configured export when the product is missing'],[3,5,'DataPro Web'],[5,6,'local .pptx']].forEach(([s,f,l])=>{
+ const x=X(s), w=X(f-1)+172-x;
+ b+=`<rect x="${x}" y="240" width="${w}" height="24" rx="3" class="bd"/>`+T(x+w/2,256,l,'bt','middle');
+});
+for(let i=1;i<6;i++) b+=L(`${C(i)},264 ${C(i)},298`,'ln','bk');
+b+=T(C(1)+8,286,'records each step','al');
+b+=`<rect x="24" y="300" width="1142" height="40" rx="4" class="bx"/>`+T(40,325,'data/runs/<run_id>/   ·   data/datasets/<dataset_id>/   ·   data/reports/','tt m')+T(1152,325,'rows travel here, not through goose','ts','end');
+document.getElementById('f2').innerHTML=b;
+}
+</script>
+</body>
+</html>

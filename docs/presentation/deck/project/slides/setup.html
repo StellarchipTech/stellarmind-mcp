@@ -1,0 +1,24 @@
+<section id="setup">
+<p class="eyebrow">Set-up · goose Desktop</p>
+<h2>Install once per PC, then add two extensions</h2>
+<div class="two-setup">
+<div class="flowlist tight">
+<div class="fstep"><p class="fno">1</p><div><p class="ft">Install the package</p><p class="small"><span class="mono code">npm install -g &lt;release&gt;.tgz</span> from the company share or npm registry puts two commands on PATH.</p></div></div>
+<div class="fstep"><p class="fno">2</p><div><p class="ft">Add both extensions to goose</p><p class="small"><span class="mono code">stellarmind-yield setup</span> writes the values on the right into goose’s config and sets the tools to always allow, after a backup.</p></div></div>
+<div class="fstep"><p class="fno">3</p><div><p class="ft">Sign in once</p><p class="small"><span class="mono code">stellarmind-yield login</span> opens the dedicated Edge profile. Sign in there yourself; goose never sees the password.</p></div></div>
+<div class="fstep"><p class="fno">4</p><div><p class="ft">Check, then ask</p><p class="small">Both extensions show as enabled. In a new chat, ask in plain language: goose starts each server when it needs it.</p></div></div>
+</div>
+<div class="card-dark">
+<h3>Two extensions</h3>
+<div class="kv2"><p class="small k">Names</p><p class="small v">Stellarmind Yield, DataPro Desktop</p></div>
+<div class="kv2"><p class="small k">Type</p><p class="small v">STDIO</p></div>
+<div class="kv2"><p class="small k">Commands</p><p class="small v mono">stellarmind-yield<br>datapro-desktop-mcp</p></div>
+<div class="kv2"><p class="small k">Timeout</p><p class="small v">900 seconds</p></div>
+<div class="kv2"><p class="small k">Env vars</p><p class="small v">None needed</p></div>
+<p class="small card-note">Commands, not paths: no user folder or node.exe location in the setup.</p>
+</div>
+</div>
+<div class="added"><p class="small"><b>Added to goose: two extensions, Stellarmind Yield and DataPro Desktop.</b> goose’s built-ins and its existing Playwright extension aren’t needed: the servers do their own automation.</p></div>
+<div class="foot"><p>Stellarmind Yield · technical overview</p><p class="pg"></p></div>
+<aside>One npm package holds both servers. Installing it puts stellarmind-yield and datapro-desktop-mcp in the user's npm folder on PATH, stellarmind-yield setup adds both entries to goose's config.yaml after saving a backup, sets the 13 tools to always allow in goose's permission.yaml so goose doesn't stop to ask before each one, leaves every other entry and permission as it is, and does nothing when they are already there; goose then starts them by name; tested with goose 1.62.0, where a misspelt command shows "Failed to start extension". Per-user settings live in %APPDATA%\StellarmindYield and runs, reports and the browser profile in %LOCALAPPDATA%\StellarmindYield; the company portal address goes in environments.json there or in the release. The 900-second timeout covers a first import of a large export. DataPro Desktop needs no sign-in: the extension starts the app with its connector port. Comparing goose's config before and after shows these two as the only extensions added.</aside>
+</section>

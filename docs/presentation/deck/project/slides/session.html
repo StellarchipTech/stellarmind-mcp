@@ -1,0 +1,24 @@
+<section id="session">
+<p class="eyebrow">Step 1 · Log in to YMS</p>
+<h2>Log in once; credentials stay in the browser profile</h2>
+<div class="two">
+<div class="flowlist">
+<div class="fstep"><p class="fno">1</p><div><p class="ft">Connect</p><p class="small">CDP to the dedicated Edge on 127.0.0.1:9333; if it is closed, launch the same profile headless.</p></div></div>
+<div class="fstep"><p class="fno">2</p><div><p class="ft">Authenticate</p><p class="small">The session token is read in-process from the profile’s cookie and sent with each API request.</p></div></div>
+<div class="fstep"><p class="fno">3</p><div><p class="ft">Call</p><p class="small">Portal REST APIs through Playwright’s request context, with the profile’s cookies.</p></div></div>
+<div class="fstep"><p class="fno">4</p><div><p class="ft">Detect expiry</p><p class="small">Codes 10001–10004 or HTTP 401/403, confirmed by an account check, become login_required.</p></div></div>
+</div>
+<div class="card-dark">
+<h3>Credential rules</h3>
+<ul>
+<li>The user signs in, by SSO or password, in a visible dedicated window</li>
+<li>No password or token in tool inputs, results or prompts</li>
+<li>Logs go to stderr with token, cookie, password and authorization fields redacted</li>
+<li>stdout carries MCP messages only</li>
+<li>check-secrets scans logs and exports for tokens</li>
+</ul>
+</div>
+</div>
+<div class="foot"><p>Stellarmind Yield · technical overview</p><p class="pg"></p></div>
+<aside>yms_open_session reuses whatever session the dedicated profile holds and reports the account, the products YMSPro carries and DataPro Web reachability. If nobody is signed in, it opens the sign-in page in a visible window and can wait for the user to finish. Some DataPro endpoints answer 401 for "not permitted", so an account check separates a real expiry from a permission error.</aside>
+</section>

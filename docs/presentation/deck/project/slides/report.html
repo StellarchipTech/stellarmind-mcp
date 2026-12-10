@@ -1,0 +1,22 @@
+<section id="report">
+<p class="eyebrow">Step 4 · PowerPoint from the findings</p>
+<h2>Every figure traces back to the run record</h2>
+<div class="pipe">
+<div class="node" style="left:0px"><h3 class="mono">run.json</h3><p class="small">Each tool appends its verified output and a log entry</p></div>
+<div class="node" style="left:436px"><h3>Render</h3><p class="small">pptxgenjs: the sections goose picks, in its order; notes carry run ID and filters</p></div>
+<div class="node" style="left:872px"><h3>Check</h3><p class="small">Reopen the file: slide count, notes, every figure and chart value</p></div>
+<div class="node" style="left:1308px"><h3>Return</h3><p class="small">Path, slide outline and check result; a mismatch returns check_failed</p></div>
+<x-connector class="wire" x1="356" y1="110" x2="436" y2="110"></x-connector>
+<x-connector class="wire" x1="792" y1="110" x2="872" y2="110"></x-connector>
+<x-connector class="wire" x1="1228" y1="110" x2="1308" y2="110"></x-connector>
+</div>
+<p class="eyebrow gates-title">Quality gates</p>
+<div class="gates">
+<div class="gate"><p class="num">21/21</p><p class="small">unit and failure tests</p></div>
+<div class="gate"><p class="num">14/14</p><p class="small">DataPro Desktop end-to-end checks over MCP stdio</p></div>
+<div class="gate"><p class="num">0</p><p class="small">non-MCP lines on stdout, both servers</p></div>
+<div class="gate"><p class="num">0</p><p class="small">token hits in logs and exports</p></div>
+</div>
+<div class="foot"><p>Stellarmind Yield · technical overview</p><p class="pg"></p></div>
+<aside>Sections: title, trend, lowest records, wafer detail, DataPro comparison (Web or Desktop) and findings, one slide each, in any order and count. With none named, the deck holds every section the run supports. A section without verified data returns not_ready and nothing is written. The model never types numbers into the deck: every figure is formatted from run.json, and after writing, the server reopens the file and checks it against the record. An existing report is never replaced; default names get a suffix instead. The quality gates are the project's own test suites, the stdout purity check on both servers and the token scan.</aside>
+</section>

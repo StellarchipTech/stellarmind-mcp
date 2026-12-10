@@ -1,0 +1,32 @@
+<section id="arch">
+<p class="eyebrow">Architecture</p>
+<h2>goose plans; the server does the portal work</h2>
+<div class="diagram">
+<!-- goose 0,180,300,200 | server 460,20,760,520 | YMSPro 1340,0,324,170 | DataPro 1340,195,324,170 | data 1340,390,324,170 -->
+<div class="node" style="left:0px; top:180px; width:300px; height:200px"><h3>goose Desktop</h3><p class="small">MCP client that plans the steps</p></div>
+<div class="node server" style="left:460px; top:20px; width:760px; height:520px">
+<h3>Stellarmind Yield server</h3>
+<div class="layers">
+<div class="layer"><p class="small ln">Tools</p><p class="small ld">6 MCP tools, zod-typed inputs, explicit statuses</p></div>
+<div class="layer"><p class="small ln">Core</p><p class="small ld">Yield, P05 screen, peer comparison: pure functions</p></div>
+<div class="layer"><p class="small ln">Adapters</p><p class="small ld">YMSPro and DataPro Web over REST; UI only for CSV upload</p></div>
+<div class="layer"><p class="small ln">Session</p><p class="small ld">Playwright over CDP to a dedicated Edge profile</p></div>
+<div class="layer"><p class="small ln">Report</p><p class="small ld">pptxgenjs render, then reopen and check</p></div>
+</div>
+</div>
+<div class="node" style="left:1340px; top:0px; width:324px; height:170px"><h3>YMSPro</h3><p class="small">CP yield, bins and wafer tests</p></div>
+<div class="node" style="left:1340px; top:195px; width:324px; height:170px"><h3>DataPro Web</h3><p class="small">Workbooks, tables, workspaces</p></div>
+<div class="node" style="left:1340px; top:390px; width:324px; height:170px"><h3>Local data</h3><p class="small">Per user: datasets, runs, ledgers, reports</p></div>
+<x-connector class="wire" x1="300" y1="280" x2="460" y2="280" head="both"></x-connector>
+<x-connector class="wire" x1="1220" y1="85" x2="1340" y2="85"></x-connector>
+<x-connector class="wire" x1="1220" y1="280" x2="1340" y2="280"></x-connector>
+<x-connector class="wire" x1="1220" y1="475" x2="1340" y2="475"></x-connector>
+<p class="small wire-label" style="left:300px; top:232px; width:160px">MCP · stdio</p>
+<p class="small wire-label" style="left:1220px; top:38px; width:120px">HTTPS</p>
+<p class="small wire-label" style="left:1220px; top:233px; width:120px">HTTPS</p>
+<p class="small wire-label" style="left:1220px; top:428px; width:120px">files</p>
+</div>
+<p class="small caption">Rows never pass through goose: tools exchange run, dataset and table IDs.</p>
+<div class="foot"><p>Stellarmind Yield · technical overview</p><p class="pg"></p></div>
+<aside>One Node process, started by goose over stdio from the installed stellarmind-yield command. stdout carries MCP messages only; diagnostics go to stderr. The core logic is pure and unit-tested; the adapters are the only code that talks to the portals, and they do it through the dedicated browser profile's session. Everything the server produces lands in the user's own data folder (%LOCALAPPDATA%\StellarmindYield): the exact export, the run record, the DataPro import ledger and the reports. The DataPro Desktop server is a second process of the same kind, with its own slide.</aside>
+</section>

@@ -1,0 +1,30 @@
+<section id="datapro">
+<p class="eyebrow">Step 3 · Export to DataPro Web</p>
+<h2>Idempotent import, verified analysis</h2>
+<div class="grid2">
+<div class="panel">
+<p class="mono ptitle">datapro_import</p>
+<p class="lead2">A per-dataset ledger picks the path:</p>
+<ol>
+<li>Verified before: reopen the workbook, re-verify, return already_imported</li>
+<li>Earlier upload timed out: recover the table from its open workspace</li>
+<li>Otherwise: upload the exact CSV to a new workspace, verify, save under an unused name</li>
+</ol>
+<ul>
+<li>Verifies row count, schema, types, stage and flag counts, and every cell</li>
+<li>At the workspace cap it returns workspace_limit; the user’s workspaces are never closed</li>
+</ul>
+</div>
+<div class="panel">
+<p class="mono ptitle">datapro_analyze</p>
+<ul>
+<li>Reads the table back from DataPro Web in 1,000-row pages</li>
+<li>Preset fail_bins_vs_lot_peers, or custom_compare: measures, selection, peer rule, split, mean or median</li>
+<li>Recomputes the result from the local export and reports any difference</li>
+<li>Returns a chart spec for the report; DataPro’s native charts are not mapped yet</li>
+</ul>
+</div>
+</div>
+<div class="foot"><p>Stellarmind Yield · technical overview</p><p class="pg"></p></div>
+<aside>These two tools target DataPro Web only. DataPro Desktop is a separate extension that goose uses when the user asks for it, never as a silent substitute. The dataset ID is a hash of the exact export bytes, so a retry finds its own earlier import in the ledger and reuses it instead of creating a duplicate workbook. In the pilot data, all 216,879 cells matched the export and all 243 comparison values matched the local recomputation.</aside>
+</section>

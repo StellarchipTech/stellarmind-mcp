@@ -1,11 +1,12 @@
-# Stellarmind Yield, DataPro Desktop and YMSPro: MCP servers for goose
+# stellarmind-mcp: Stellarmind Yield, DataPro Desktop and YMSPro MCP servers for goose
 
-One package, three local stdio MCP servers, each added to goose as its own extension:
+One package, `stellarmind-mcp` ([StellarchipTech/stellarmind-mcp](https://github.com/StellarchipTech/stellarmind-mcp)), with three local
+stdio MCP servers, each added to goose as its own extension:
 
 | Extension                   | Command                 | What goose can do with it                                                                                                                                                           |
 | --------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Stellarmind Yield** | `stellarmind-yield`   | Investigate CP wafer yield in **YMSPro**, compare the worst wafers with their peers in **DataPro Web**, and render a checked PowerPoint whose sections goose chooses.   |
-| **DataPro Desktop**   | `datapro-desktop-mcp` | Work in the **DataPro Desktop** (APX-DataPro) window open on the PC: load and verify data, read and summarise tables, compare wafers with lot peers, open and save workbooks. |
+| **DataPro Desktop**   | `datapro-desktop-mcp` | Work in the **DataPro Desktop** (APX-DataPro) window open on the PC, without the mouse, keyboard or screen and without bringing it to the front: import every file type, manage tables and rows, run DataPro's statistics, draw charts and semiconductor maps (with pictures), transform tables and add columns, build dashboards, export to PowerPoint, manage saved configurations and scripts, open and save workbooks. |
 | **YMSPro**            | `ymspro-mcp`          | Operate **APX-YMSPro** in a hidden browser, read-only: open any page of any module, set filters, read tables and charts, CP, WAT and Metrology tools, the user manual, Export to PPT. Nothing appears on the engineer's screen. |
 
 An engineer asks in plain language, without naming tools, files or browser steps, for example:

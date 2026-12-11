@@ -26,7 +26,7 @@ Desktop extension. The PC needs access to the npm registry (or the company's mir
    registry, see [Distributing](#distributing)):
 
    ```powershell
-   npm install -g \\server\share\stellarmind-yield-mcp-0.3.0.tgz
+   npm install -g \\server\share\stellarmind-mcp-0.3.0.tgz
    ```
 
    The release file holds the compiled code of the three servers, the default settings and this README.
@@ -82,7 +82,7 @@ misspelt command shows "Failed to start extension".
 **Update:** install the newer release the same way; the goose entries stay valid.
 **Uninstall:** run `stellarmind-yield setup --remove` first (removes our entries and their tool
 permissions; backups kept), then
-`npm uninstall -g stellarmind-yield-mcp`.
+`npm uninstall -g stellarmind-mcp`.
 
 ### Distributing
 
@@ -92,8 +92,8 @@ permissions; backups kept), then
 - **Release file.** `npm pack --pack-destination release` builds and writes the `.tgz`; put it on a share.
 - **Company npm registry** (Azure Artifacts, Artifactory, Nexus, GitHub Packages): remove `"private": true`
   from `package.json` and `npm publish` there. Each PC then needs the registry in its npm settings once
-  (IT can push this), and installs with `npm install -g stellarmind-yield-mcp` and updates with
-  `npm update -g stellarmind-yield-mcp`. Don't publish it to the public npm registry.
+  (IT can push this), and installs with `npm install -g stellarmind-mcp` and updates with
+  `npm update -g stellarmind-mcp`. Don't publish it to the public npm registry.
 
 ## Stellarmind Yield tools
 

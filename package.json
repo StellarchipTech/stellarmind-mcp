@@ -1,5 +1,5 @@
 {
-  "name": "stellarmind-yield-mcp",
+  "name": "stellarmind-mcp",
   "version": "0.3.0",
   "private": true,
   "description": "MCP servers for goose: Stellarmind Yield (YMSPro + DataPro Web + PowerPoint report), DataPro Desktop (drives the APX-DataPro app open on the PC) and YMSPro (operates APX-YMSPro in a hidden browser, read-only).",

@@ -23,6 +23,9 @@ import { desktopTransform } from "./tools/desktop-transforms.js";
 import { columnsInput, desktopColumns } from "./tools/desktop-columns.js";
 import { mapInput } from "./desktop/maps.js";
 import { desktopMap } from "./tools/desktop-maps.js";
+import { dashboardInput, desktopDashboard, desktopExportPpt, pptInput } from "./tools/desktop-publishing.js";
+import { configInput, desktopConfiguration } from "./desktop/configuration.js";
+import { desktopScripts, scriptsInput } from "./desktop/scripts.js";
 import type { ToolResult } from "./tools/runtime.js";
 import { log } from "./util/log.js";
 
@@ -45,6 +48,9 @@ const INSTRUCTIONS = `DataPro Desktop (APX-DataPro on this PC): work in the Data
 - datapro_desktop_map draws semiconductor maps as native sheets. Use the map's picture and plotted data before describing it.
 - datapro_desktop_transform creates a named table by pivot, unpivot, transpose, sort, subset, column join or row append. Read rows by the returned id for the full result.
 - datapro_desktop_columns changes the selected table in place. Deleting columns requires the user's agreement and confirm: true.
+- datapro_desktop_dashboard lays existing sheets and tables out on a new Dashboard sheet; datapro_desktop_export_ppt writes chosen sheets to a .pptx with DataPro's own export.
+- datapro_desktop_configuration manages saved wafer, zone, color-map, snippet, STDF and CP/FT configurations. Deleting one needs the user's agreement and confirm: true.
+- datapro_desktop_scripts runs the user's saved Python/R scripts natively. Show the user the script and get their approval before running it (sha256 + confirm: true).
 
 This is DataPro Desktop, not DataPro Web. Use it only when the user asks for DataPro Desktop; never use it as a silent substitute for DataPro Web. Report what the tools return (verification counts, renamed tables, unsaved state).`;
 
@@ -396,6 +402,46 @@ server.registerTool(
   "datapro_desktop_map",
   { title: "Draw a semiconductor map", description: "Draw a wafer, bin, site, reticle, defect, bin-percent or composite map in DataPro. Supply column names for coordinates and grouped values, wafer geometry for composites. Returns the native sheet, plotted data and its picture.", inputSchema: mapInput },
   a => respondWithImage("datapro_desktop_map", () => desktopMap(app, a))(),
+);
+
+server.registerTool(
+  "datapro_desktop_dashboard",
+  {
+    title: "Make a dashboard sheet",
+    description: "Creates a new Dashboard sheet laying out existing sheets and tables (by name or id) in a grid, side by side or stacked. The name must be new. Sheet types DataPro's dashboard can't hold are refused.",
+    inputSchema: dashboardInput,
+  },
+  (a) => respond("datapro_desktop_dashboard", () => desktopDashboard(app, a))(),
+);
+
+server.registerTool(
+  "datapro_desktop_export_ppt",
+  {
+    title: "Export sheets to PowerPoint",
+    description: "Exports the chosen sheets, in order, to a .pptx file with DataPro's own PowerPoint export, then checks the file has slides. Never replaces an existing file unless overwrite is true after the user agreed.",
+    inputSchema: pptInput,
+  },
+  (a) => respond("datapro_desktop_export_ppt", () => desktopExportPpt(app, a) as Promise<ToolResult>)(),
+);
+
+server.registerTool(
+  "datapro_desktop_configuration",
+  {
+    title: "List, read, save or delete DataPro configurations",
+    description: "DataPro's saved configurations: wafer geometry, wafer zones, color maps, formula snippets, STDF loader and CP/FT loader profiles. save never replaces an existing one unless overwrite is true; delete needs confirm: true after the user agreed.",
+    inputSchema: configInput,
+  },
+  (a) => respond("datapro_desktop_configuration", () => desktopConfiguration(app, a as any) as Promise<ToolResult>)(),
+);
+
+server.registerTool(
+  "datapro_desktop_scripts",
+  {
+    title: "DataPro's local Python/R script library",
+    description: "list saved scripts (name, language, inputs, outputs, sha256 of the source); create a new one; run one into new tables; delete one (confirm). A run executes native Python/R with the Windows user's permissions: it first returns confirmation_required with the script's sha256. Run only after the user approved that script, passing sha256 and confirm: true. Output table names must be new.",
+    inputSchema: scriptsInput,
+  },
+  (a) => respond("datapro_desktop_scripts", () => desktopScripts(app, a as any) as Promise<ToolResult>)(),
 );
 
 async function shutdown(code = 0) {

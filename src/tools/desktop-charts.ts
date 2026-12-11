@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { DataProDesktop } from "../desktop/app.js";
 import { chartCatalogDetail, chartCatalogSummary, createChart, deleteSheet, findChart, listSheets, renameSheet, renderSheet, summarizePlotData, type Rendered } from "../desktop/charts.js";
@@ -20,20 +21,20 @@ export async function desktopChartCatalog(args: { chart?: string }): Promise<Too
 }
 
 /** Picture of a drawn sheet plus what DataPro plotted, saved to files. */
-async function finish(app: DataProDesktop, r: Rendered, picturePath?: string): Promise<{ result: ToolResult; png: Buffer | null }> {
+export async function finish(app: DataProDesktop, r: Rendered, picturePath?: string): Promise<{ result: ToolResult; png: Buffer | null }> {
   let png: Buffer | null = null;
   let picture: string | null = null;
   if (r.rect) {
     png = await app.capture(r.rect);
-    picture = picturePath ? (isAbsolute(picturePath) ? picturePath : resolve(picturePath)) : join(userStateDir(), "captures", `chart-${safe(r.sheet.name)}-${stamp()}.png`);
+    picture = picturePath ? (isAbsolute(picturePath) ? picturePath : resolve(picturePath)) : join(userStateDir(), "captures", `chart-${safe(r.sheet.name)}-${stamp()}-${randomUUID()}.png`);
     mkdirSync(dirname(picture), { recursive: true });
-    writeFileSync(picture, png);
+    writeFileSync(picture, png, { flag: "wx" });
   }
   let dataPath: string | null = null;
   if (r.data) {
-    dataPath = join(userStateDir(), "desktop-charts", `${safe(r.sheet.name)}-${stamp()}.json`);
+    dataPath = join(userStateDir(), "desktop-charts", `${safe(r.sheet.name)}-${stamp()}-${randomUUID()}.json`);
     mkdirSync(dirname(dataPath), { recursive: true });
-    writeFileSync(dataPath, r.data, "utf8");
+    writeFileSync(dataPath, r.data, { encoding: "utf8", flag: "wx" });
   }
   const chart = r.sheet.chart ? (() => { try { return findChart(r.sheet.chart!); } catch { return null; } })() : null;
   const drawn = !r.error && !r.still_drawing && !!r.data && r.data !== "{}";

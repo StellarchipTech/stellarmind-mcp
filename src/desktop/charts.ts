@@ -204,6 +204,13 @@ export async function createChart(
   const sourceType = (tables.find((x: any) => x.id === t.id) as any)?.sourceType;
   const chartOptions = buildChartOptions(e, { id: t.id, tableName: t.tableName, sourceType }, args.roles, columns);
   const sheetName = (args.sheet_name ?? `${e.title.replace(/\s*\(.*\)/, "")} - ${t.tableName}`).slice(0, 120);
+  return drawSheet(app, { key: e.key, sheetType: e.sheetType, sheetName, chartOptions, settings: args.settings, timeoutMs: (args.timeout_seconds ?? 30) * 1000 });
+}
+
+/** Create a native chart or map sheet and select its tab inside the background window. */
+export async function drawSheet(app: Desktop, spec: {
+  key: string; sheetType: number; sheetName: string; chartOptions: Record<string, unknown>; settings?: Record<string, unknown>; timeoutMs: number;
+}): Promise<Rendered> {
   return app.run<Rendered>(
     `${RENDER}
     const R = $s.state.report;
@@ -219,7 +226,7 @@ export async function createChart(
     await $show(sheetId);
     const out = await $render(sheetId, arg.timeoutMs);
     return { sheet: { id: sheetId, name, chart: arg.key }, ...out };`,
-    { key: e.key, sheetType: e.sheetType, sheetName, chartOptions, settings: args.settings ?? {}, timeoutMs: (args.timeout_seconds ?? 30) * 1000 },
+    spec,
   );
 }
 

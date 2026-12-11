@@ -21,6 +21,8 @@ import { desktopChart, desktopChartCatalog, desktopSheets } from "./tools/deskto
 import { transformSchema } from "./desktop/transforms.js";
 import { desktopTransform } from "./tools/desktop-transforms.js";
 import { columnsInput, desktopColumns } from "./tools/desktop-columns.js";
+import { mapInput } from "./desktop/maps.js";
+import { desktopMap } from "./tools/desktop-maps.js";
 import type { ToolResult } from "./tools/runtime.js";
 import { log } from "./util/log.js";
 
@@ -40,6 +42,7 @@ const INSTRUCTIONS = `DataPro Desktop (APX-DataPro on this PC): work in the Data
 - Statistics: datapro_desktop_statistics_catalog lists DataPro's analyses and each one's parameters; datapro_desktop_statistics runs one with DataPro's engine and returns the numbers. Quote DataPro's numbers; don't recompute them.
 - Charts: datapro_desktop_chart_catalog lists DataPro's charts and their roles; datapro_desktop_chart draws one as a sheet and returns what DataPro plotted plus a picture; datapro_desktop_sheets lists, pictures, renames or deletes sheets. Look at the picture before describing a chart.
 - If a result has app_messages, DataPro showed those popups during the call; the connector closed them. Report them.
+- datapro_desktop_map draws semiconductor maps as native sheets. Use the map's picture and plotted data before describing it.
 - datapro_desktop_transform creates a named table by pivot, unpivot, transpose, sort, subset, column join or row append. Read rows by the returned id for the full result.
 - datapro_desktop_columns changes the selected table in place. Deleting columns requires the user's agreement and confirm: true.
 
@@ -387,6 +390,12 @@ server.registerTool(
   "datapro_desktop_columns",
   { title: "Change DataPro columns", description: "Add formula, normalization, grouping, lookup or model columns, bring in rows, rename columns or delete confirmed columns.", inputSchema: columnsInput },
   (a) => respond("datapro_desktop_columns", () => desktopColumns(app, a))(),
+);
+
+server.registerTool(
+  "datapro_desktop_map",
+  { title: "Draw a semiconductor map", description: "Draw a wafer, bin, site, reticle, defect, bin-percent or composite map in DataPro. Supply column names for coordinates and grouped values, wafer geometry for composites. Returns the native sheet, plotted data and its picture.", inputSchema: mapInput },
+  a => respondWithImage("datapro_desktop_map", () => desktopMap(app, a))(),
 );
 
 async function shutdown(code = 0) {

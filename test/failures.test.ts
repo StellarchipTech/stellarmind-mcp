@@ -208,7 +208,7 @@ describe("1. expired login", () => {
       const env = { ...loadEnvironment("demo"), profileDir: mkdtempSync(join(tmpdir(), "sm-prof-")), cdpPort: 1 };
       const s = new PortalSession(env);
       try {
-        const ctx = await s.context({ headless: true });
+        const ctx = await s.context({ headless: true, shared: false });
         await ctx.addCookies([{ name: "de_token", value: encodeURIComponent(JSON.stringify({ token: "expired-test-token" })), domain: new URL(env.baseUrl).hostname, path: "/" }]);
         expect(await s.whoami()).toBeNull();
         await expect(s.api("/api/v1/prd/dashboard/cp/getAllCandidates", { query: { field: "productFamily" }, body: { field: "productFamily", usePrevious: false, preFilter: {}, filter: { dataTypes: [2], columns: ["productFamily"], timeType: 1, startTime: null, endTime: null, filterExtMap: {}, rework: "Latest", mergeLevel: "TestProgram", statisticMethod: "TestDie" } } })).rejects.toBeInstanceOf(LoginRequiredError);

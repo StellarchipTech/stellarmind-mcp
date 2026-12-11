@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, rmSync, statSync } from "node:fs";
+import { dirname } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import type { EnvironmentConfig } from "../config.js";
 import { findProgram } from "../util/platform.js";
@@ -64,19 +65,37 @@ export class PortalSession {
     return `${this.env.baseUrl}${this.env.ssoLogin}?redirectUrl=${redirect}`;
   }
 
-  /** Connect to an already-open dedicated browser (CDP), else launch the persistent profile. */
-  async context(opts: { headless?: boolean } = {}): Promise<BrowserContext> {
+  /**
+   * Connect to the dedicated browser over its local debugging port. When it is not running, start
+   * it hidden (headless) with that port and leave it running, so every Stellarmind server and
+   * script shares the one profile without locking it, and nothing appears on the engineer's screen.
+   * `headless: false` or STELLARMIND_HEADLESS=0 opens the profile in a visible window owned by this
+   * process instead (the behaviour before version 0.3); `shared: false` opens it headless in this
+   * process without starting the shared browser (throwaway profiles in tests).
+   */
+  async context(opts: { headless?: boolean; shared?: boolean } = {}): Promise<BrowserContext> {
     if (this.ctx) return this.ctx;
     const cdp = `http://127.0.0.1:${this.env.cdpPort}`;
-    if (await isReachable(`${cdp}/json/version`)) {
-      this.browser = await chromium.connectOverCDP(cdp);
+    const visible = opts.headless === false || process.env.STELLARMIND_HEADLESS === "0";
+    if (!visible && opts.shared !== false && !(await isReachable(`${cdp}/json/version`))) {
+      // Several servers may start at once; only the one holding the start lock launches the browser.
+      const lock = acquireStartLock(this.env);
+      try {
+        if (lock && !(await isReachable(`${cdp}/json/version`))) launchDedicatedBrowser(this.env, undefined, { headless: true });
+        for (let i = 0; i < 80 && !(await isReachable(`${cdp}/json/version`)); i++) await new Promise((r) => setTimeout(r, 250));
+      } finally {
+        lock?.release();
+      }
+    }
+    if (opts.shared !== false && (await isReachable(`${cdp}/json/version`))) {
+      this.browser = await chromium.connectOverCDP(cdp, { timeout: 30_000 });
       this.ctx = this.browser.contexts()[0] ?? (await this.browser.newContext());
       this.mode = "cdp";
     } else {
       mkdirSync(this.env.profileDir, { recursive: true });
       this.ctx = await chromium.launchPersistentContext(this.env.profileDir, {
         channel: this.env.browserChannel,
-        headless: opts.headless ?? process.env.STELLARMIND_HEADLESS === "1",
+        headless: !visible,
         viewport: { width: 1440, height: 900 },
         acceptDownloads: true,
       });
@@ -149,6 +168,9 @@ export class PortalSession {
       data: init.body === undefined ? undefined : JSON.stringify(init.body),
       timeout: init.timeoutMs ?? 120_000,
       failOnStatusCode: false,
+    }).catch(() => {
+      // Playwright transport errors include request headers and the full sign-in query.
+      throw new Error("Portal request failed for " + url.pathname + ". Check connectivity and retry.");
     });
     const text = await res.text();
     let json: any;
@@ -200,12 +222,18 @@ export class PortalSession {
   }
 
   /**
-   * Show the sign-in page in a visible dedicated browser window. A headless context on the same
-   * profile is closed first (one browser per profile); the window keeps running after this process
-   * exits, and later calls attach to it over the local CDP port.
+   * Show the sign-in page in a visible dedicated browser window. The hidden dedicated browser (or a
+   * headless context on the same profile) is closed first, since one profile runs in one browser;
+   * the window keeps running after this process exits, and later calls attach to it over the local
+   * CDP port. The sign-in cookie is persistent, so the hidden browser started later keeps it.
    */
   async openForSignIn(): Promise<void> {
     const cdp = `http://127.0.0.1:${this.env.cdpPort}`;
+    if ((await isReachable(`${cdp}/json/version`)) && (await isHeadless(cdp))) {
+      await this.close();
+      await closeDedicatedBrowser(cdp);
+      for (let i = 0; i < 40 && (await isReachable(`${cdp}/json/version`)); i++) await new Promise((r) => setTimeout(r, 250));
+    }
     if (!(await isReachable(`${cdp}/json/version`))) {
       await this.close();
       launchDedicatedBrowser(this.env, this.loginUrl);
@@ -243,8 +271,57 @@ async function isReachable(url: string): Promise<boolean> {
   }
 }
 
-/** Launch the dedicated profile as a normal browser window with a local-only CDP port. */
-export function launchDedicatedBrowser(env: EnvironmentConfig, url?: string) {
+/**
+ * A short-lived lock file next to the profile, so only one process starts the hidden browser.
+ * A lock older than 30 s is left over from a crash and is taken over.
+ */
+function acquireStartLock(env: EnvironmentConfig): { release(): void } | null {
+  const file = `${env.profileDir}.start.lock`;
+  mkdirSync(dirname(file), { recursive: true });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      closeSync(openSync(file, "wx"));
+      return { release: () => rmSync(file, { force: true }) };
+    } catch {
+      try {
+        if (Date.now() - statSync(file).mtimeMs > 30_000) rmSync(file, { force: true });
+        else return null;
+      } catch {
+        /* removed meanwhile; retry */
+      }
+    }
+  }
+  return null;
+}
+
+/** True when the dedicated browser on this debugging port runs without a window. */
+export async function isHeadless(cdp: string): Promise<boolean> {
+  try {
+    const r = await fetch(`${cdp}/json/version`);
+    const j = (await r.json()) as Record<string, string>;
+    return /headless/i.test(`${j["User-Agent"] ?? ""} ${j.Browser ?? ""}`);
+  } catch {
+    return false;
+  }
+}
+
+/** Shut down the dedicated browser on this debugging port (used only for the hidden one). */
+async function closeDedicatedBrowser(cdp: string) {
+  try {
+    const b = await chromium.connectOverCDP(cdp, { timeout: 15_000 });
+    const s = await b.newBrowserCDPSession();
+    await s.send("Browser.close").catch(() => {});
+    await b.close().catch(() => {});
+  } catch {
+    /* already gone */
+  }
+}
+
+/**
+ * Launch the dedicated profile with a local-only CDP port: as a normal browser window (for signing
+ * in), or hidden (headless) for the servers to share. Either keeps running after this process exits.
+ */
+export function launchDedicatedBrowser(env: EnvironmentConfig, url?: string, opts: { headless?: boolean } = {}) {
   const exe = browserExecutable(env.browserChannel);
   if (!exe) throw new Error(`No ${env.browserChannel} browser found; install it or set STELLARMIND_BROWSER_PATH.`);
   mkdirSync(env.profileDir, { recursive: true });
@@ -254,7 +331,8 @@ export function launchDedicatedBrowser(env: EnvironmentConfig, url?: string) {
     `--user-data-dir=${env.profileDir}`,
     "--no-first-run",
     "--no-default-browser-check",
-    url ?? `${env.baseUrl}${env.ymsHome}`,
+    ...(opts.headless ? ["--headless=new", "--window-size=1440,900"] : []),
+    url ?? (opts.headless ? "about:blank" : `${env.baseUrl}${env.ymsHome}`),
   ];
   const child = spawn(exe, args, { detached: true, stdio: "ignore" });
   child.unref();

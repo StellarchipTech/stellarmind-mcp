@@ -10,7 +10,9 @@ import { dataDir } from "../src/config.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-const transport = new StdioClientTransport({ command: process.execPath, args: ["dist/server.js"], stderr: "pipe" });
+const transport = new StdioClientTransport({ command: process.execPath, args: ["dist/server.js"], stderr: "pipe",
+  env: Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string,string] => entry[0].startsWith("STELLARMIND_") && entry[1] !== undefined)),
+});
 const stderr: string[] = [];
 transport.stderr?.on("data", (d) => stderr.push(String(d)));
 const client = new Client({ name: "stellarmind-e2e", version: "0.1.0" });
@@ -72,7 +74,7 @@ try {
   const custom = await call("report_create_pptx", { run_id: y.run_id, sections: ["findings", { section: "datapro_comparison", source: "web", record_id: cand.recordId }] });
   check("agent-chosen sections and order", custom.status === "ok" && custom.slides === 2 && /^1. findings/.test(custom.slide_outline?.[0]) && pyCount(custom.path) === "2 2", custom.slide_outline?.join(" | "));
 
-  writeFileSync(join(dataDir(), "e2e-last.json"), JSON.stringify({ at: new Date().toISOString(), run_id: y.run_id, results, deck: rep.path }, null, 2));
+  writeFileSync(join(dataDir(), `e2e-${Date.now()}.json`), JSON.stringify({ at: new Date().toISOString(), run_id: y.run_id, results, deck: rep.path }, null, 2));
 } finally {
   await client.close();
   const bad = results.filter((r) => !r.ok).length;

@@ -281,12 +281,13 @@ ${body}
    * PNG of the DataPro window as the app renders it, without looking at the screen: DevTools
    * captures the page itself, so other windows on top do not matter and nothing is focused.
    */
-  async capture(): Promise<Buffer> {
+  /** PNG of the window, or of a region (CSS pixels) of it, e.g. one chart. */
+  async capture(clip?: { x: number; y: number; width: number; height: number }): Promise<Buffer> {
     const page = await this.connect();
     const cdp = await page.context().newCDPSession(page);
     try {
       const r = (await Promise.race([
-        cdp.send("Page.captureScreenshot", { format: "png" }),
+        cdp.send("Page.captureScreenshot", clip ? { format: "png", clip: { ...clip, scale: 1 } } : { format: "png" }),
         sleep(20_000).then(() => {
           throw new Error("DataPro Desktop did not render a picture within 20 s. If its window is minimized, Windows pauses its drawing; restore it (it can stay behind other windows) and try again.");
         }),

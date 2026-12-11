@@ -242,6 +242,18 @@ const $refresh = async (tableId) => {
   if (tableId && $header.rebuildTableData) { try { await $header.rebuildTableData({ resOfTable: { data: { id: tableId } } }); } catch (e) {} }
   await $s.dispatch("report/getAllTables");
   await $wait(60000);
+};
+// After a table is deleted, DataPro's own delete moves the Data Source view to another table; without
+// that, the view keeps pointing at the deleted table and DataPro later shows "Can not find data table".
+const $reselect = async (deletedIds) => {
+  const sel = $s.state.report.selectedDataSource;
+  if (!sel || !deletedIds.includes(sel.id)) return;
+  const next = $s.state.report.tableList.find((t) => !deletedIds.includes(t.id));
+  const all = []; const walk = (c) => { all.push(c); c.$children.forEach(walk); }; walk($root);
+  const list = all.find((c) => c.$options.name === "DETableNameList");
+  if (next && list && list.handleChangeDataSource) list.handleChangeDataSource(next);
+  else $s.commit("report/updatSelectedDataSource", next || {});
+  await $wait(30000);
 };`;
 
 export async function tableAction(app: Desktop, tableId: string, action: "rename" | "duplicate" | "delete" | "freeze" | "unfreeze", name?: string) {
@@ -266,6 +278,7 @@ export async function tableAction(app: Desktop, tableId: string, action: "rename
     if (action === "delete") {
       await $s.dispatch("report/deleteTable", { tableId: id });
       await $refresh();
+      await $reselect([id]);
       return null;
     }
     if (action === "freeze") { await $s.dispatch("report/freezeTable", { tableId: id }); await $refresh(id); return null; }

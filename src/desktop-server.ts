@@ -17,6 +17,7 @@ import { DataProDesktop } from "./desktop/app.js";
 import { desktopAnalyze, desktopDescribeTable, desktopGuard, desktopImport, desktopOpenWorkbook, desktopReadRows, desktopSaveWorkbook, desktopStatus } from "./tools/desktop.js";
 import { desktopCapture, desktopCreateTable, desktopEditRows, desktopExportTable, desktopFilterRows, desktopImportFiles, desktopImportFormats, desktopTable, withAppMessages } from "./tools/desktop-data.js";
 import { desktopStatistics, desktopStatisticsCatalog } from "./tools/desktop-stats.js";
+import { desktopChart, desktopChartCatalog, desktopSheets } from "./tools/desktop-charts.js";
 import type { ToolResult } from "./tools/runtime.js";
 import { log } from "./util/log.js";
 
@@ -34,6 +35,7 @@ const INSTRUCTIONS = `DataPro Desktop (APX-DataPro on this PC): work in the Data
 - Importing: datapro_desktop_import takes CSV, TXT, Excel, AD3/AD5, STDF, Klarf, Pin Board, WAT.lot, MDM, S-parameter files and DataPro's plugin parsers; datapro_desktop_import_formats lists them for this DataPro. datapro_desktop_create_table makes a table from values.
 - Tables and rows: datapro_desktop_table (rename, duplicate, delete, freeze), datapro_desktop_edit_rows (add, set_value, delete), datapro_desktop_filter_rows (filter out/in, reset), datapro_desktop_export_table (CSV, Excel, HTML). Rows are chosen by index, range or where conditions. Deleting a table or rows needs the user's agreement first (confirm: true).
 - Statistics: datapro_desktop_statistics_catalog lists DataPro's analyses and each one's parameters; datapro_desktop_statistics runs one with DataPro's engine and returns the numbers. Quote DataPro's numbers; don't recompute them.
+- Charts: datapro_desktop_chart_catalog lists DataPro's charts and their roles; datapro_desktop_chart draws one as a sheet and returns what DataPro plotted plus a picture; datapro_desktop_sheets lists, pictures, renames or deletes sheets. Look at the picture before describing a chart.
 - If a result has app_messages, DataPro showed those popups during the call; the connector closed them. Report them.
 
 This is DataPro Desktop, not DataPro Web. Use it only when the user asks for DataPro Desktop; never use it as a silent substitute for DataPro Web. Report what the tools return (verification counts, renamed tables, unsaved state).`;
@@ -48,6 +50,27 @@ function respond(name: string, run: () => Promise<ToolResult>) {
     const result = withAppMessages(app, await desktopGuard(run));
     log(result.status === "error" ? "error" : "info", `tool ${name} done`, { status: result.status, ms: Date.now() - t0, ...(result.status === "error" ? { message: result.message } : {}) });
     return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 1) }], isError: result.status === "error" };
+  };
+}
+
+/** A tool whose result may carry a PNG, returned as MCP image content next to the JSON. */
+function respondWithImage(name: string, run: () => Promise<{ result: ToolResult; png: Buffer | null }>) {
+  return async () => {
+    const t0 = Date.now();
+    log("info", `tool ${name} start`);
+    let png: Buffer | null = null;
+    const result = withAppMessages(
+      app,
+      await desktopGuard(async () => {
+        const r = await run();
+        png = r.png;
+        return r.result;
+      }),
+    );
+    log(result.status === "error" ? "error" : "info", `tool ${name} done`, { status: result.status, ms: Date.now() - t0 });
+    const content: any[] = [{ type: "text" as const, text: JSON.stringify(result, null, 1) }];
+    if (png) content.push({ type: "image" as const, data: (png as Buffer).toString("base64"), mimeType: "image/png" });
+    return { content, isError: result.status === "error" };
   };
 }
 
@@ -300,6 +323,53 @@ server.registerTool(
     },
   },
   (a) => respond("datapro_desktop_statistics", () => desktopStatistics(app, a as any))(),
+);
+
+server.registerTool(
+  "datapro_desktop_chart_catalog",
+  {
+    title: "DataPro Desktop charts",
+    description: "The charts DataPro Desktop draws (scatter, scatter matrix, line, area, box, violin, histogram, CDF, Q-Q, P-P, bar, pie, mosaic, 3D, contour, surface, heat map, ternary, parallel, sankey, gantt, cross table…) with their roles. With chart: each role's meaning.",
+    inputSchema: { chart: z.string().optional() },
+  },
+  (a) => respond("datapro_desktop_chart_catalog", () => desktopChartCatalog(a))(),
+);
+
+server.registerTool(
+  "datapro_desktop_chart",
+  {
+    title: "Draw a chart in DataPro Desktop",
+    description:
+      "Add a chart sheet to the open workbook from a table, as the Graph menu does, and let DataPro draw it. Returns what DataPro plotted (per panel and series: points, value ranges), axis ranges and legend, and a picture of the chart taken from the app (the window is not brought to the front). roles map DataPro roles to columns, e.g. {\"x\":\"X1\",\"y\":\"Y\",\"color\":\"Lot\"} or {\"x\":\"Lot\",\"y\":\"Mean(Vth)\"}. If DataPro shows a problem (missing role, wrong column type) it is returned as problem.",
+    inputSchema: {
+      table,
+      chart: z.string().describe("Chart key from datapro_desktop_chart_catalog, e.g. scatter, boxplot, histogram, barplot."),
+      roles: z.record(z.string(), z.any()).describe("Role → column name(s); aggregated roles accept \"Mean(col)\" etc."),
+      sheet_name: z.string().optional(),
+      settings: z.record(z.string(), z.any()).optional().describe("DataPro's chart settings (settingValues); default DataPro's own."),
+      timeout_seconds: z.number().int().min(5).max(300).optional().describe("How long to wait for DataPro to draw (default 30)."),
+      picture_path: z.string().optional().describe("Where to save the PNG (absolute); default a captures folder."),
+    },
+  },
+  (a) => respondWithImage("datapro_desktop_chart", () => desktopChart(app, a))(),
+);
+
+server.registerTool(
+  "datapro_desktop_sheets",
+  {
+    title: "DataPro Desktop sheets (charts and analyses)",
+    description:
+      "list: the sheets in the open workbook (charts, statistics, maps, dashboards). picture: show a sheet inside DataPro, let it draw, and return its picture and plotted data. rename: new_name. delete: needs confirm: true after the user agreed.",
+    inputSchema: {
+      action: z.enum(["list", "picture", "rename", "delete"]),
+      sheet: z.string().optional().describe("Sheet name or id."),
+      new_name: z.string().optional(),
+      confirm: z.boolean().optional(),
+      picture_path: z.string().optional(),
+      timeout_seconds: z.number().int().min(5).max(300).optional(),
+    },
+  },
+  (a) => respondWithImage("datapro_desktop_sheets", () => desktopSheets(app, a))(),
 );
 
 async function shutdown(code = 0) {

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 const SERVERS = [
   { file: "server.js", tools: 6, call: "yms_open_session" },
   { file: "desktop-server.js", tools: 7, call: "datapro_desktop_status" },
+  { file: "ymspro-server.js", tools: 31, call: "ymspro_status" },
 ];
 
 async function check({ file, tools: expectedTools, call: callName }) {

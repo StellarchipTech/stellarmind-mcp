@@ -1,11 +1,12 @@
-# Stellarmind Yield and DataPro Desktop: MCP servers for goose
+# Stellarmind Yield, DataPro Desktop and YMSPro: MCP servers for goose
 
-One package, two local stdio MCP servers, each added to goose as its own extension:
+One package, three local stdio MCP servers, each added to goose as its own extension:
 
 | Extension                   | Command                 | What goose can do with it                                                                                                                                                           |
 | --------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Stellarmind Yield** | `stellarmind-yield`   | Investigate CP wafer yield in **YMSPro**, compare the worst wafers with their peers in **DataPro Web**, and render a checked PowerPoint whose sections goose chooses.   |
 | **DataPro Desktop**   | `datapro-desktop-mcp` | Work in the **DataPro Desktop** (APX-DataPro) window open on the PC: load and verify data, read and summarise tables, compare wafers with lot peers, open and save workbooks. |
+| **YMSPro**            | `ymspro-mcp`          | Operate **APX-YMSPro** in a hidden browser, read-only: open any page of any module, set filters, read tables and charts, CP, WAT and Metrology tools, the user manual, Export to PPT. Nothing appears on the engineer's screen. |
 
 An engineer asks in plain language, without naming tools, files or browser steps, for example:
 
@@ -25,13 +26,13 @@ Desktop extension. The PC needs access to the npm registry (or the company's mir
    registry, see [Distributing](#distributing)):
 
    ```powershell
-   npm install -g \\server\share\stellarmind-yield-mcp-0.2.0.tgz
+   npm install -g \\server\share\stellarmind-yield-mcp-0.3.0.tgz
    ```
 
-   The release file is about 75 KB: the compiled code of both servers, the default settings and this
-   README. npm downloads the six libraries it uses (about 48 MB) during the install. It puts two commands
-   on PATH (`%APPDATA%\npm`): `stellarmind-yield` and `datapro-desktop-mcp`.
-2. **Add both extensions to goose:**
+   The release file holds the compiled code of the three servers, the default settings and this README.
+   npm downloads the six libraries it uses (about 48 MB) during the install. It puts three commands on
+   PATH (`%APPDATA%\npm`): `stellarmind-yield`, `datapro-desktop-mcp` and `ymspro-mcp`.
+2. **Add the extensions to goose:**
 
    ```powershell
    stellarmind-yield setup
@@ -39,10 +40,10 @@ Desktop extension. The PC needs access to the npm registry (or the company's mir
 
    This does two things, each after saving a backup of the file it changes:
 
-   - adds **Stellarmind Yield** and **DataPro Desktop** to goose's config file
+   - adds **Stellarmind Yield**, **DataPro Desktop** and **YMSPro** to goose's config file
      (`%APPDATA%\Block\goose\config\config.yaml`, shared by goose Desktop and the goose CLI). Only those
-     two entries are added; every other line of the file stays as it was.
-   - sets their 13 tools to **always allow** in goose's `permission.yaml`, next to it, so goose doesn't
+     entries are added; every other line of the file stays as it was.
+   - sets their 44 tools to **always allow** in goose's `permission.yaml`, next to it, so goose doesn't
      stop to ask before each one in its Manual or Smart approval modes. (In goose's Autonomous mode it
      asks for nothing anyway.) Other tools' permissions are untouched. Use `--ask-first` to skip this.
 
@@ -54,30 +55,32 @@ Desktop extension. The PC needs access to the npm registry (or the company's mir
 
    In goose Desktop: Settings → Extensions → Add custom extension, once for each:
 
-   | Field                 | Stellarmind Yield     | DataPro Desktop         |
-   | --------------------- | --------------------- | ----------------------- |
-   | Type                  | STDIO                 | STDIO                   |
-   | Command               | `stellarmind-yield` | `datapro-desktop-mcp` |
-   | Timeout (seconds)     | `900`               | `900`                 |
-   | Environment variables | none                  | none                    |
+   | Field                 | Stellarmind Yield     | DataPro Desktop         | YMSPro         |
+   | --------------------- | --------------------- | ----------------------- | -------------- |
+   | Type                  | STDIO                 | STDIO                   | STDIO          |
+   | Command               | `stellarmind-yield` | `datapro-desktop-mcp` | `ymspro-mcp` |
+   | Timeout (seconds)     | `900`               | `900`                 | `900`        |
+   | Environment variables | none                  | none                    | none           |
 
    Keep the timeout at 900: a first import of a large export takes several minutes.
 
 
    </details>
-3. **Sign in to YMSPro once** (Stellarmind Yield only; DataPro Desktop needs no sign-in):
+3. **Sign in to YMSPro once** (Stellarmind Yield and YMSPro share this sign-in; DataPro Desktop needs none):
 
    ```powershell
    stellarmind-yield login
    ```
 
-   An Edge window opens on the portal's sign-in page; sign in there yourself.
+   An Edge window opens on the portal's sign-in page; sign in there yourself. Afterwards the servers use
+   the same profile in a hidden (headless) Edge that they share, so no browser window appears while goose
+   works. When the sign-in expires, goose asks you to sign in again in a window like this one.
 
-goose starts both extensions by command name, with no paths. Tested with goose 1.62.0: both load, and a
+goose starts the extensions by command name, with no paths. Tested with goose 1.62.0: they load, and a
 misspelt command shows "Failed to start extension".
 
 **Update:** install the newer release the same way; the goose entries stay valid.
-**Uninstall:** run `stellarmind-yield setup --remove` first (removes both entries and their tool
+**Uninstall:** run `stellarmind-yield setup --remove` first (removes our entries and their tool
 permissions; backups kept), then
 `npm uninstall -g stellarmind-yield-mcp`.
 
@@ -147,6 +150,59 @@ local program can use that port while DataPro runs, so only use it on a personal
 DataPro Desktop is never a silent substitute for DataPro Web: goose uses it only when the user asks for
 DataPro Desktop.
 
+## YMSPro tools
+
+The YMSPro extension provides 31 tools. It lets goose operate APX-YMSPro the way an engineer does, without using the
+engineer's screen: every page runs in a hidden (headless) Edge that reuses the YMSPro sign-in. It is
+**read-only**. Requests that would change YMSPro data are blocked before they leave the PC and reported
+as `blocked_writes`. This covers settings, specs, comments, wafer tags, saved filters, and the page
+layout and filter state YMSPro saves for your account.
+
+**Any page** (all modules in YMSPro's menu: Summary, CP, FT, WAT, Metrology, Defect, WIP, FDC, RMA,
+AOI, BUMP, Assembly, Special and Monitor Analysis, SLT, Config):
+
+| Tool                      | What it does                                                                                                   |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `ymspro_status`           | Account, read-only mode, open pages. `sign_in: true` opens the sign-in window and waits while the user signs in. |
+| `ymspro_pages`            | Every page this account can open, live from YMSPro's menu (156 on the demo portal).                            |
+| `ymspro_manual`           | Search and read the live APX-YMSPro user manual.                                                               |
+| `ymspro_open_page`        | Opens a page through YMSPro's menu and returns an accessibility snapshot with element refs.                    |
+| `ymspro_snapshot`         | Reads the page again, or one part of it.                                                                       |
+| `ymspro_act`              | Click, double/right click, hover, fill, press, select, check, scroll, drag (box selection), wait.             |
+| `ymspro_read_tables`      | The tables on the page, including YMSPro's own grids; scrolls to read every row; optional CSV.                 |
+| `ymspro_capture`          | PNG of a chart, wafer map, table or the page; adds it to the picture cart.                                     |
+| `ymspro_export_pptx`      | Picture cart to a new PowerPoint file (never overwrites).                                                      |
+| `ymspro_page_api_calls`   | The API calls behind the page and their full responses: the exact data behind each chart.                     |
+| `ymspro_query_table`      | Every row of a YMSPro analysis table by its table id; CSV.                                                     |
+| `ymspro_close_page`       | Closes a hidden page.                                                                                          |
+
+**Typed CP tools** (same requests the pages send, so the numbers match YMSPro):
+
+| Menu                      | Tools                                                                                                                                                                                                                   |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| (any CP page's filter)    | `ymspro_filter_values`: product families, test types, lots, any filter column.                                                                                                                                         |
+| CP > Single Product       | `ymspro_cp_yield_bin_pareto` (card, bin pareto, yield trend, lowest wafers, wafer table), `ymspro_cp_stacked_map` (die-level yield, radial and quadrant profile), `ymspro_cp_site_analysis`, `ymspro_cp_zonal_analysis`, `ymspro_cp_reticle_analysis`. |
+| CP > Multi Products       | `ymspro_cp_multi_product_yield` (several products and test types), `ymspro_cp_yield_summary` (year/quarter/month/week), `ymspro_cp_wafer_bin_maps` (bin counts and ring yield per wafer, die file).                       |
+| CP > SP/WS Analysis       | `ymspro_cp_sp_parameters` (overview with Cpk/Cp/Pp/Ppk), `ymspro_cp_sp_fail_pareto`, `ymspro_cp_sp_parameter_detail` (distribution by lot/wafer/tester, die-level map), `ymspro_cp_sp_by_site`.                       |
+| CP > Test Check           | `ymspro_cp_test_performance` (retest and yield by facility/tester/probe card, tester usage), `ymspro_cp_retest` (retest analysis and retested dies).                                                                  |
+
+**WAT and Metrology**
+
+| Tool | Coverage |
+| --- | --- |
+| `ymspro_wat_trend` | Parameter Overview, By Parameter, OOS Ratio, Cpk Trend and Drift Detection. Choose a WAT test type such as WAT1. Missing capability values are returned as null. |
+| `ymspro_metrology_trend` | Parameter Overview, By Parameter, Cpk Trend and Drift Detection. Use the parameter, step key and pad from the overview to select a measurement. |
+| `ymspro_wat_impact` | CP, CP SP/WS and FT at wafer, zone and site-zone level. The demo offers FT SP at wafer and site-zone level. |
+| `ymspro_metrology_impact` | CP at wafer or zone level, SP/WS and WAT at wafer level. Returns the correlation rows and filter request when available. |
+
+Trend tools accept lot and date filters. Use `offset` and `limit` to page through results. Impact tools open the all-time wizard with its current selections. Set `configure_only` to adjust filters or parameters first. If YMSPro requests a selection, use the snapshot and `ymspro_act`, then resume with the same target, level and `page_id`. Close the page when finished.
+
+Other pages (SP/WS Correlation, Parameter Gallery, P/F Map, Sensitivity, Compare to FT, Test
+Commonality, and the other modules) get typed tools batch by batch. Until then goose uses them through
+the page tools above.
+
+Outputs go to `<data>\ymspro\` (`captures`, `tables`, `downloads`, `reports`).
+
 ## Configuration
 
 **Folders**
@@ -174,7 +230,7 @@ DataPro Desktop.
 | `STELLARMIND_ENV_FILE`, `STELLARMIND_SOURCES_FILE`                                                | Use these files instead of the lookup above.                                                              |
 | `STELLARMIND_DATA_DIR`                                                                              | Runs, datasets and reports (default `<state folder>\data`).                                             |
 | `STELLARMIND_BROWSER_PATH`                                                                          | Browser executable; default found from the Windows App Paths registration or the usual install folders.   |
-| `STELLARMIND_HEADLESS`                                                                              | `0` to watch the browser work.                                                                          |
+| `STELLARMIND_HEADLESS`                                                                              | `0` to use a visible browser window instead of the shared hidden one (to watch the browser work).      |
 | `DATAPRO_DESKTOP_EXE`                                                                               | APX-DataPro.exe; default found from its `datapro-app:` link registration, App Paths or install folders. |
 | `DATAPRO_DESKTOP_DEBUG_PORT`, `DATAPRO_DESKTOP_LAUNCH_TIMEOUT_S`, `DATAPRO_DESKTOP_BACKEND_URL` | Connector port, launch wait, backend override.                                                            |
 
@@ -205,10 +261,11 @@ npm pack --pack-destination release
 
 | Command                                            | What it covers                                                                                                                                                                                                                                                                                                                        |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm test`                                       | 31 tests: the yield engine, the four failure cases (expired login, no recent data, missing drilldown fields, upload timeout without a second upload), report sections (any order and count, not_ready, no silent overwrite) and goose setup (adds only its two entries and its tools' permissions, never replaces what the user set unless asked, removes cleanly). |
+| `npm test`                                       | 56 tests covering WAT and Metrology filter shapes, grouped statistics, absent capability, ambiguous steps and impact responses, plus the YMSPro read-only guard, CP filters, bin pareto / stacked map / site / multi-product / bin map / SP fail pareto computations, snapshot cleanup, manual search and Export to PPT; the yield engine, the four failure cases (expired login, no recent data, missing drilldown fields, upload timeout without a second upload), report sections (any order and count, not_ready, no silent overwrite) and goose setup (adds only its three entries and its tools' permissions, never replaces what the user set unless asked, removes cleanly). |
 | `npm run e2e`                                    | The yield server over MCP against the live portal (needs a signed-in session): 2,613 records; S9252022_16 CP1 41.12% vs 87.43% for 24 lot peers; DataPro Web import verified; retries don't duplicate; default and agent-chosen decks open in python-pptx.                                                                            |
 | `npm run e2e:desktop -- <outDir> <csv> [run_id]` | The Desktop server over MCP against the open DataPro Desktop: import and verify, rename instead of replace, describe, read, unsaved-work stop, run import (216,879 cells, 0 mismatched), cross-checked analysis, report with the Desktop comparison, save without silent overwrite, reopen.                                           |
-| `node scripts/stdio-check.mjs`                   | Both servers: stdout carries MCP messages only.                                                                                                                                                                                                                                                                                       |
+| `npm run e2e:ymspro`                             | The YMSPro server over MCP against the live portal (needs a signed-in session), 51 checks covering WAT and Metrology trends and impact wizards, plus catalog, manual, filter values, CP tools matching the page (78.39%, Pass 371,557, Cont_Fail 41,414), Multi Products / SP/WS / Test Check tools cross-checked against them and each other, hidden page driving, table reading, capture, Export to PPT, other modules opening, and the write block (typed and from a page). |
+| `node scripts/stdio-check.mjs`                   | All three servers: stdout carries MCP messages only.                                                                                                                                                                                                                                                                                       |
 | `npm run check-secrets`                          | The session token appears in no goose log or session, nor in the data folder.                                                                                                                                                                                                                                                         |
 
 ## Known limits
@@ -222,3 +279,10 @@ npm pack --pack-destination release
   are taken, the tools return `workspace_limit` and list them.
 - **DataPro Desktop's own `datapro-app://addTableFromCSV` link fails in 4.3.2** (the backend rejects the
   table ID it sends), which is why the connector loads data through the app window instead.
+- **The YMSPro extension provides read-only tools for CP, WAT and Metrology.** Other modules work
+  through the page tools (open, act, read tables, capture); typed tools for them come batch by batch.
+  Changing YMSPro data (settings, specs, comments, tags) is blocked until a later release adds it behind
+  an explicit confirmation. Because YMSPro saves each page's layout and filters to your account, that
+  save is blocked too, so pages the agent opens don't change what you see when you open them.
+- **No zonal or reticle zone data on the demo portal.** Its zone definitions are empty, so those tools
+  return YMSPro's own message ("The zonal information is empty") instead of numbers.

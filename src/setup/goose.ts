@@ -36,7 +36,7 @@ const entry = (name: string, display: string, cmd: string, description: string):
   bundled: null,
 });
 
-/** The two extensions this package provides, keyed as goose keys them under `extensions:`. */
+/** The extensions this package provides, keyed as goose keys them under `extensions:`. */
 export const EXTENSIONS: Record<string, GooseExtension> = {
   "stellarmind-yield": entry(
     "stellarmind-yield",
@@ -49,6 +49,12 @@ export const EXTENSIONS: Record<string, GooseExtension> = {
     "DataPro Desktop",
     "datapro-desktop-mcp",
     "Drive the DataPro Desktop (APX-DataPro) window open on this PC: load and verify data, summarise tables, compare wafers with lot peers, open and save workbooks",
+  ),
+  ymspro: entry(
+    "ymspro",
+    "YMSPro",
+    "ymspro-mcp",
+    "Operate APX-YMSPro in a hidden browser (read-only): open any page, set filters, read tables and charts, CP, WAT and Metrology tools, the user manual, and Export to PPT",
   ),
 };
 
@@ -263,7 +269,7 @@ export async function listServerTools(): Promise<string[]> {
   const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
   const { StdioClientTransport } = await import("@modelcontextprotocol/sdk/client/stdio.js");
   const { PACKAGE_ROOT } = await import("../config.js");
-  const servers: Record<string, string> = { "stellarmind-yield": "server.js", "datapro-desktop": "desktop-server.js" };
+  const servers: Record<string, string> = { "stellarmind-yield": "server.js", "datapro-desktop": "desktop-server.js", ymspro: "ymspro-server.js" };
   const names: string[] = [];
   for (const [key, file] of Object.entries(servers)) {
     const transport = new StdioClientTransport({ command: process.execPath, args: [join(PACKAGE_ROOT, "dist", file)], stderr: "ignore" });
@@ -291,7 +297,7 @@ function writeWithBackup(file: string, text: string, existed: boolean): void {
 
 const USAGE = `Usage: stellarmind-yield setup [--update | --remove] [--ask-first] [--dry-run] [--config <goose config.yaml>]
 
-Adds the Stellarmind Yield and DataPro Desktop extensions to goose (goose Desktop and the goose CLI
+Adds the Stellarmind Yield, DataPro Desktop and YMSPro extensions to goose (goose Desktop and the goose CLI
 share one config file) and sets their tools to "always allow", so goose does not stop to ask before
 each one. Existing entries or tool permissions you set otherwise are left as they are unless --update.
 A backup of each file is written next to it before any change.

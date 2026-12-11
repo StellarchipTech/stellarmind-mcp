@@ -1,12 +1,13 @@
 {
   "name": "stellarmind-yield-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "MCP servers for wafer-yield investigation: Stellarmind Yield (YMSPro + DataPro Web + PowerPoint report) and DataPro Desktop (drives the APX-DataPro app open on the PC).",
+  "description": "MCP servers for goose: Stellarmind Yield (YMSPro + DataPro Web + PowerPoint report), DataPro Desktop (drives the APX-DataPro app open on the PC) and YMSPro (operates APX-YMSPro in a hidden browser, read-only).",
   "type": "module",
   "bin": {
     "stellarmind-yield": "dist/server.js",
-    "datapro-desktop-mcp": "dist/desktop-server.js"
+    "datapro-desktop-mcp": "dist/desktop-server.js",
+    "ymspro-mcp": "dist/ymspro-server.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -15,11 +16,14 @@
     "test": "vitest run",
     "login": "tsx scripts/login.ts",
     "e2e": "tsx scripts/mcp-e2e.ts",
+    "e2e:ymspro": "tsx scripts/ymspro-e2e.ts",
     "check-secrets": "tsx scripts/check-secrets.ts",
     "start:desktop": "node dist/desktop-server.js",
     "dev:desktop": "tsx src/desktop-server.ts",
     "e2e:desktop": "node scripts/desktop-e2e.mjs",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "start:ymspro": "node dist/ymspro-server.js",
+    "dev:ymspro": "tsx src/ymspro-server.ts"
   },
   "engines": {
     "node": ">=20"

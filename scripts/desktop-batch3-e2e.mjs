@@ -92,7 +92,7 @@ const summary = [];
 for (const ch of cat.charts) {
   const roles = R[ch.key];
   if (!roles) continue;
-  const res = await call("datapro_desktop_chart", { table: T, chart: ch.key, roles, sheet_name: `b3 ${ch.key}`, timeout_seconds: 20, picture_path: join(outDir, `b3_${ch.key}.png`) });
+  const res = await call("datapro_desktop_chart", { table: T, chart: ch.key, roles, sheet_name: `b3 ${ch.key}`, timeout_seconds: 20, picture_path: join(outDir, `b3_all_${ch.key}.png`) });
   summary.push({ chart: ch.key, catalog_status: ch.status, status: res.status, drawn: res.drawn, problem: res.problem ?? res.message, still_drawing: res.still_drawing, ms: res.draw_ms });
   if (ch.status === "verified") check(`${ch.key} drawn`, res.status === "ok" && res.drawn, res.problem ?? res.message ?? `${res.draw_ms} ms`);
   else console.log(`INFO ${ch.key} (${ch.status.split(":")[0]}): ${res.drawn ? "drawn" : res.problem ?? (res.still_drawing ? "still drawing" : res.message)}`);

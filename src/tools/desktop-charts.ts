@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { DataProDesktop } from "../desktop/app.js";
@@ -58,10 +58,16 @@ export async function finish(app: DataProDesktop, r: Rendered, picturePath?: str
   };
 }
 
+/** Pictures never replace a file; say so before drawing anything. */
+function refuseExisting(path?: string) {
+  if (path && existsSync(isAbsolute(path) ? path : resolve(path))) throw new Error(`A file already exists at ${path}. Give a new picture_path.`);
+}
+
 export async function desktopChart(
   app: DataProDesktop,
   args: { table: string; chart: string; roles: Record<string, any>; sheet_name?: string; settings?: Record<string, unknown>; timeout_seconds?: number; picture_path?: string },
 ) {
+  refuseExisting(args.picture_path);
   const r = await createChart(app, args);
   return finish(app, r, args.picture_path);
 }
@@ -72,6 +78,7 @@ export async function desktopSheets(
 ): Promise<{ result: ToolResult; png: Buffer | null }> {
   if (args.action === "list") return { png: null, result: { status: "ok", sheets: await listSheets(app) } };
   if (!args.sheet) throw new Error("Say which sheet (name or id).");
+  if (args.action === "picture") refuseExisting(args.picture_path);
   if (args.action === "picture") return finish(app, await renderSheet(app, args.sheet, args.timeout_seconds ?? 30), args.picture_path);
   if (args.action === "rename") {
     if (!args.new_name) throw new Error("Give new_name.");

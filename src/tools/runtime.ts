@@ -54,8 +54,8 @@ export async function guard(fn: () => Promise<ToolResult>): Promise<ToolResult> 
         environment: e.environment,
         login_url: e.loginUrl,
         message:
-          "The YMSPro/DataPro session is missing or expired, so nothing was queried; this is not an empty result. " +
-          "Call yms_open_session (it opens the sign-in page in the dedicated browser and can wait for you), sign in there, then retry.",
+          "The YMSPro session is missing or expired, so nothing was queried; this is not an empty result. " +
+          "Call ymspro_status with sign_in: true (it opens the sign-in page in the dedicated browser and waits for you), sign in there, then retry.",
       };
     }
     if (e instanceof DataProWorkspaceLimitError) {

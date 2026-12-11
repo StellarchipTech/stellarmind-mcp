@@ -1,16 +1,16 @@
 // End-to-end check of the DataPro Desktop server over MCP stdio, against the DataPro Desktop window
 // that is open on this PC (it must have been started by datapro_desktop_status launch: true).
 // It loads tables into the open workbook and saves workbooks under <outDir>; use a scratch workbook.
-// Usage: node scripts/desktop-e2e.mjs <outDir> <csvFile> [run_id]     (run `npm run build` first)
+// Usage: node scripts/desktop-e2e.mjs <outDir> <csvFile>     (run `npm run build` first)
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const [outDir, csv, runId] = process.argv.slice(2);
+const [outDir, csv] = process.argv.slice(2);
 if (!outDir || !csv) {
-  console.error("usage: node scripts/desktop-e2e.mjs <outDir> <csvFile> [run_id]");
+  console.error("usage: node scripts/desktop-e2e.mjs <outDir> <csvFile>");
   process.exit(2);
 }
 mkdirSync(outDir, { recursive: true });
@@ -33,7 +33,7 @@ const check = (name, ok, detail = "") => {
 };
 
 const tools = (await desk.listTools()).tools.map((t) => t.name).sort();
-check("original seven desktop tools present", ["datapro_desktop_status", "datapro_desktop_import", "datapro_desktop_read_rows", "datapro_desktop_describe_table", "datapro_desktop_analyze", "datapro_desktop_open_workbook", "datapro_desktop_save_workbook"].every((t) => tools.includes(t)), `${tools.length} tools`);
+check("original desktop tools present", ["datapro_desktop_status", "datapro_desktop_import", "datapro_desktop_read_rows", "datapro_desktop_describe_table", "datapro_desktop_open_workbook", "datapro_desktop_save_workbook"].every((t) => tools.includes(t)), `${tools.length} tools`);
 
 const st = await call(desk, "datapro_desktop_status");
 check("status ok", st.status === "ok", `DataPro ${st.app?.version}, backend ${st.app?.backend}, ${st.tables?.length} tables, unsaved ${st.workbook?.unsaved_changes}`);
@@ -56,19 +56,6 @@ check("read rows", rows.status === "ok" && rows.rows.length === Math.min(3, rows
 const open1 = await call(desk, "datapro_desktop_open_workbook", { path: wbA });
 check("open with unsaved work stops", open1.status === "unsaved_changes", open1.message?.slice(0, 80));
 
-if (runId) {
-  const ri = await call(desk, "datapro_desktop_import", { run_id: runId });
-  check("import run dataset, verified", ["ok", "already_imported"].includes(ri.status) && ri.verification.ok, `${ri.table?.name}: ${ri.verification?.rows} rows, ${ri.verification?.cells_compared} cells, ${ri.verification?.cells_mismatched} mismatched`);
-  const again = await call(desk, "datapro_desktop_import", { run_id: runId });
-  check("retry reuses the verified table", again.status === "already_imported" && again.table.id === ri.table.id, again.status);
-  const an = await call(desk, "datapro_desktop_analyze", { run_id: runId });
-  check("analyze in Desktop, cross-checked", an.status === "ok" && an.cross_check?.ok, `${an.groups?.length} groups; agreement ${an.agreement_with_investigation?.map((a) => a.agrees).join(",")}`);
-
-  const yieldSrv = await connect("server.js");
-  const rep = await call(yieldSrv, "report_create_pptx", { run_id: runId, sections: ["title", { section: "datapro_comparison", source: "desktop" }, "findings"], output_path: join(outDir, "e2e_desktop_report.pptx"), overwrite: true });
-  check("report with the Desktop comparison", rep.status === "ok" && rep.slides === 3, `${rep.path}: ${rep.check?.figures_checked} figures, notes ${rep.check?.notes_with_run_id}`);
-  await yieldSrv.close();
-}
 
 const wbB = join(outDir, "e2e_end.dgz");
 if (existsSync(wbB)) {

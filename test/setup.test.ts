@@ -28,15 +28,30 @@ GOOSE_PROVIDER: openai
 GOOSE_MODEL: gpt-6.2-sol
 `;
 
-const OLD_NODE_ENTRY = `  stellarmind-yield:
+// The Stellarmind Yield extension earlier versions added; setup now removes it.
+const RETIRED_ENTRY = `  stellarmind-yield:
     enabled: true
     type: stdio
     name: stellarmind-yield
-    description: old build
     display_name: Stellarmind Yield
+    cmd: stellarmind-yield
+    args: []
+    envs: {}
+    env_keys: []
+    timeout: 900
+    cwd: null
+    bundled: null
+`;
+
+const OLD_NODE_ENTRY = `  datapro-desktop:
+    enabled: true
+    type: stdio
+    name: datapro-desktop
+    description: old build
+    display_name: DataPro Desktop
     cmd: C:\\Program Files\\nodejs\\node.exe
     args:
-    - C:\\Users\\someone\\project\\dist\\server.js
+    - C:\\Users\\someone\\project\\dist\\desktop-server.js
     envs: {}
     env_keys: []
     timeout: 900
@@ -47,19 +62,19 @@ const OLD_NODE_ENTRY = `  stellarmind-yield:
 const parse = (s: string) => YAML.parse(s);
 const others = (s: string) => {
   const d = parse(s);
-  const { "stellarmind-yield": _a, "datapro-desktop": _b, ymspro: _c, ...rest } = d.extensions;
+  const { "datapro-desktop": _b, ymspro: _c, ...rest } = d.extensions;
   return { ...d, extensions: rest };
 };
 
 describe("goose setup", () => {
-  it("adds all three extensions and leaves every other line of the file untouched", () => {
+  it("adds both extensions and leaves every other line of the file untouched", () => {
     const p = planGooseConfig(BASE, "add");
-    expect(p.added).toEqual(["stellarmind-yield", "datapro-desktop", "ymspro"]);
+    expect(p.added).toEqual(["datapro-desktop", "ymspro"]);
     expect(parse(p.text!).extensions.ymspro.cmd).toBe("ymspro-mcp");
     const after = parse(p.text!);
-    expect(after.extensions["stellarmind-yield"]).toEqual(EXTENSIONS["stellarmind-yield"]);
+    expect(after.extensions["stellarmind-yield"]).toBeUndefined();
+    expect(after.extensions["datapro-desktop"]).toEqual(EXTENSIONS["datapro-desktop"]);
     expect(after.extensions["datapro-desktop"].cmd).toBe("datapro-desktop-mcp");
-    expect(after.extensions["datapro-desktop"].description).toContain("open on this PC: load");
     expect(others(p.text!)).toEqual(parse(BASE));
     // Only lines were inserted, right under `extensions:`; dropping them gives back the original exactly.
     const t = p.text!.split("\n");
@@ -73,20 +88,20 @@ describe("goose setup", () => {
     const once = planGooseConfig(BASE, "add").text!;
     const again = planGooseConfig(once, "add");
     expect(again.text).toBeNull();
-    expect(again.states).toEqual({ "stellarmind-yield": "current", "datapro-desktop": "current", ymspro: "current" });
+    expect(again.states).toEqual({ "datapro-desktop": "current", ymspro: "current" });
   });
 
   it("never replaces an entry with other settings unless asked", () => {
     const withOld = BASE.replace("extensions:\n", `extensions:\n${OLD_NODE_ENTRY}`);
     const add = planGooseConfig(withOld, "add");
-    expect(add.states["stellarmind-yield"]).toBe("differs");
-    expect(add.kept).toEqual(["stellarmind-yield"]);
-    expect(parse(add.text!).extensions["stellarmind-yield"].cmd).toContain("node.exe");
+    expect(add.states["datapro-desktop"]).toBe("differs");
+    expect(add.kept).toEqual(["datapro-desktop"]);
+    expect(parse(add.text!).extensions["datapro-desktop"].cmd).toContain("node.exe");
 
     const upd = planGooseConfig(withOld, "update");
-    expect(upd.replaced).toEqual(["stellarmind-yield"]);
+    expect(upd.replaced).toEqual(["datapro-desktop"]);
     const after = parse(upd.text!);
-    expect(after.extensions["stellarmind-yield"]).toEqual(EXTENSIONS["stellarmind-yield"]);
+    expect(after.extensions["datapro-desktop"]).toEqual(EXTENSIONS["datapro-desktop"]);
     expect(upd.text).not.toContain("node.exe");
     expect(others(upd.text!)).toEqual(parse(BASE));
   });
@@ -94,7 +109,7 @@ describe("goose setup", () => {
   it("removes our entries and nothing else", () => {
     const set = planGooseConfig(BASE, "add").text!;
     const rm = planGooseConfig(set, "remove");
-    expect(rm.removed).toEqual(["stellarmind-yield", "datapro-desktop", "ymspro"]);
+    expect(rm.removed).toEqual(["datapro-desktop", "ymspro"]);
     expect(rm.text).toBe(BASE);
     expect(planGooseConfig(BASE, "remove").text).toBeNull();
   });
@@ -109,13 +124,25 @@ describe("goose setup", () => {
     expect(crlf.split("\r\n").length).toBe(crlf.split("\n").length);
   });
 
+  it("removes the retired Stellarmind Yield entry in every mode and nothing else", () => {
+    const current = planGooseConfig(BASE, "add").text!;
+    const withRetired = current.replace("extensions:\n", `extensions:\n${RETIRED_ENTRY}`);
+    for (const mode of ["add", "update", "remove"] as const) {
+      const p = planGooseConfig(withRetired, mode);
+      expect(p.retired).toEqual(["stellarmind-yield"]);
+      expect(parse(p.text!).extensions["stellarmind-yield"]).toBeUndefined();
+    }
+    expect(planGooseConfig(withRetired, "add").text).toBe(current);
+    expect(planGooseConfig(current, "add").retired).toEqual([]);
+  });
+
   it("refuses a config that is not a mapping", () => {
     expect(() => planGooseConfig("- a\n- b\n", "add")).toThrow(/not a YAML mapping/);
   });
 });
 
 describe("goose tool permissions", () => {
-  const TOOLS = ["stellarmind-yield__yms_get_yield", "datapro-desktop__datapro_desktop_import"];
+  const TOOLS = ["ymspro__ymspro_status", "datapro-desktop__datapro_desktop_import"];
   const OTHER = `user:
   always_allow:
   - developer__shell
@@ -152,6 +179,14 @@ smart_approve:
     const upd = YAML.parse(planPermissions(set, TOOLS, "update").text!);
     expect(upd.user.ask_before).toEqual([]);
     expect(upd.user.always_allow).toContain("datapro-desktop__datapro_desktop_import");
+  });
+
+  it("removes the retired Stellarmind Yield tools while allowing ours", () => {
+    const old = OTHER.replace("  - developer__shell\n", "  - developer__shell\n  - stellarmind-yield__yms_get_yield\n  - stellarmind-yield__report_create_pptx\n");
+    const p = planPermissions(old, TOOLS, "add");
+    expect(p.removed).toEqual(["stellarmind-yield__yms_get_yield", "stellarmind-yield__report_create_pptx"]);
+    expect(YAML.parse(p.text!).user.always_allow).toEqual(["developer__shell", ...TOOLS]);
+    expect(planPermissions(p.text!, TOOLS, "add").text).toBeNull();
   });
 
   it("removes only our tools", () => {

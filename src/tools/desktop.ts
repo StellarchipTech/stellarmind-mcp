@@ -1,17 +1,12 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
-import { loadDataset, parseCsv } from "../core/dataset.js";
-import { loadProduct } from "../core/products.js";
-import { latestRunForDataset, loadRun, runDir, updateRun, type RunRecord } from "../core/runs.js";
+import { parseCsv } from "../core/dataset.js";
 import { mean, quantile, round, stdev } from "../core/stats.js";
-import type { ProductDefinition } from "../core/types.js";
 import { DP_TYPE, type TableReader } from "../datapro/adapter.js";
-import { analyzeTable, type AnalysisSpec, type PresetGroup } from "../datapro/analyze.js";
-import { verifyCsvTable, verifyTable } from "../datapro/verify.js";
+import { verifyCsvTable } from "../datapro/verify.js";
 import { DesktopNotConnectableError, DesktopNotInstalledError, type UiState } from "../desktop/app.js";
 import { userStateDir } from "../util/platform.js";
 import type { ToolResult } from "./runtime.js";
-import { runScope } from "./yms.js";
 
 /** What the tools need from DataPro Desktop; tests substitute a fake. */
 export interface DesktopApp extends TableReader {
@@ -99,30 +94,13 @@ function stagedCopy(src: string, name: string): string {
 
 const safeName = (s: string) => s.replace(/[^\w.() -]+/g, "_").slice(0, 80);
 
-function summarizeRunVerification(v: Awaited<ReturnType<typeof verifyTable>>) {
-  return {
-    ok: v.ok,
-    rows: v.rows,
-    columns: v.columns,
-    stage_counts: v.stageCounts,
-    cells_compared: v.comparedCells,
-    cells_mismatched: v.mismatchedCells,
-    datetime_offset_minutes: v.dateTimeOffsetMinutes,
-    checks: v.checks.map((c) => ({ name: c.name, pass: c.pass, expected: c.expected, actual: c.actual, ...(c.note ? { note: c.note } : {}) })),
-    spot_checks: v.spotChecks,
-  };
-}
-
 export async function desktopImport(
   app: DesktopApp,
-  args: { file_paths?: string[]; run_id?: string; dataset_id?: string; table_name?: string },
-  now: () => Date = () => new Date(),
+  args: { file_paths: string[]; table_name?: string },
 ): Promise<ToolResult> {
-  const fromRun = !!(args.run_id || args.dataset_id);
-  if (fromRun === !!args.file_paths?.length) throw new Error("Pass either file_paths (CSV files to load as one table) or run_id / dataset_id (a Stellarmind dataset), not both.");
+  if (!args.file_paths?.length) throw new Error("Pass file_paths: the CSV files to load as one table.");
   await app.connect();
-
-  if (!fromRun) {
+  {
     const files = args.file_paths!.map((f) => (isAbsolute(f) ? f : resolve(f)));
     for (const f of files) {
       if (!existsSync(f) || !statSync(f).isFile()) throw new Error(`File not found: ${f}`);
@@ -157,55 +135,6 @@ export async function desktopImport(
     };
   }
 
-  // A Stellarmind dataset, usually the run from yms_get_yield.
-  let run: RunRecord | null = args.run_id ? loadRun(args.run_id) : latestRunForDataset(args.dataset_id!);
-  const datasetId = run?.datasetId ?? args.dataset_id!;
-  const ds = loadDataset(datasetId);
-  const tables = await app.listTables("");
-
-  // Retry-safe: an earlier verified import of this run that is still open is re-verified, not loaded again.
-  const prev = run?.dataproDesktop?.import;
-  const spot = [...new Set([...(run?.investigation?.items ?? []).map((i: any) => String(i.recordId)), ...(run?.yield?.result?.candidates ?? []).slice(0, 3).map((c: any) => String(c.recordId))])];
-  let tableId: string;
-  let tableName: string;
-  let reused = false;
-  if (prev?.verification?.ok && prev.sha256 === ds.manifest.sha256 && tables.some((t) => t.id === prev.table.id)) {
-    tableId = prev.table.id;
-    tableName = tables.find((t) => t.id === prev.table.id)!.tableName;
-    reused = true;
-  } else {
-    const wanted = safeName(args.table_name ?? `SM_${ds.manifest.product}_${datasetId}`);
-    const t = await app.loadCsv([stagedCopy(ds.csvPath, wanted)]);
-    tableId = t.id;
-    tableName = t.tableName;
-  }
-  const v = await verifyTable(app, "", tableId, ds.manifest, ds.header, ds.rows, spot);
-  const st = await app.uiState();
-  const summary = {
-    status: v.ok ? (reused ? "already_imported" : "ok") : "verification_failed",
-    dataset_id: datasetId,
-    sha256: ds.manifest.sha256,
-    table: { id: tableId, name: tableName },
-    workbook: { id: null, name: workbookLabel(st), path: st.workbookPath, link: null },
-    expected: { rows: ds.manifest.rows, columns: ds.manifest.columns.length, stage_counts: ds.manifest.stageCounts },
-    verification: summarizeRunVerification(v),
-  };
-  if (run) {
-    updateRun(
-      run.runId,
-      (x) => {
-        x.dataproDesktop = { ...(x.dataproDesktop ?? {}), import: { ...summary, at: now().toISOString() } };
-      },
-      "datapro_desktop_import",
-      `${summary.status}: table ${tableId} "${tableName}" in ${workbookLabel(st)}`,
-    );
-  }
-  return {
-    ...summary,
-    run_id: run?.runId ?? null,
-    workbook_state: { path: st.workbookPath, unsaved_changes: st.unsavedChanges },
-    next_step: v.ok ? "datapro_desktop_analyze with this run_id compares the investigated wafers with their lot peers from DataPro Desktop's values." : undefined,
-  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -297,87 +226,6 @@ export async function desktopDescribeTable(app: DesktopApp, args: { table: strin
     };
   }
   return result;
-}
-
-// ---------------------------------------------------------------------------------------------
-// datapro_desktop_analyze (run-linked, cross-checked)
-// ---------------------------------------------------------------------------------------------
-
-type SpecInput =
-  | { preset: "fail_bins_vs_lot_peers"; record_ids?: string[]; include_other_stages?: boolean; top_bins?: number; min_excess_pp?: number }
-  | Extract<AnalysisSpec, { preset: "custom_compare" }>;
-
-export async function desktopAnalyze(app: DesktopApp, args: { run_id: string; analysis_spec?: SpecInput }): Promise<ToolResult> {
-  const run = loadRun(args.run_id);
-  const imp = run.dataproDesktop?.import;
-  if (!imp?.verification?.ok) return { status: "not_ready", message: `Run ${run.runId} has no verified DataPro Desktop import; call datapro_desktop_import with this run_id first.` };
-  await app.connect();
-  const tables = await app.listTables("");
-  if (!tables.some((t) => t.id === imp.table.id)) {
-    return { status: "table_not_open", message: `Table "${imp.table.name}" from this run's import is not in the workbook open in DataPro Desktop now. Open the workbook it was saved in, or import the run again.` };
-  }
-  const investigated: string[] = (run.investigation?.items ?? []).map((i: any) => String(i.recordId));
-  const s = args.analysis_spec ?? { preset: "fail_bins_vs_lot_peers" as const };
-  let spec: AnalysisSpec;
-  if (s.preset === "fail_bins_vs_lot_peers") {
-    const ids = s.record_ids?.length ? s.record_ids : investigated;
-    if (!ids.length) return { status: "not_ready", message: "No wafer-test records selected: pass analysis_spec.record_ids or run yms_investigate_wafers first." };
-    spec = { ...s, record_ids: ids.map(String) };
-  } else spec = s;
-  const ds = loadDataset(run.datasetId);
-  const def: ProductDefinition = run.yield?.productDefinition ?? loadProduct(run.product);
-  const { inScope } = runScope(run);
-  const st = await app.uiState();
-  const result = await analyzeTable(app, {
-    environment: "DataPro Desktop",
-    workbook: { id: null, name: workbookLabel(st), link: null },
-    workspaceId: "",
-    tableId: imp.table.id,
-    spec,
-    def,
-    local: { datasetId: run.datasetId, rows: ds.rows, records: ds.records },
-    scope: {
-      recordIds: new Set(inScope.map((r) => r.recordId)),
-      retestPolicy: run.yield.retestPolicy,
-      description: `records with stage in ${run.yield.stages.join("/")} and test date ${run.yield.window.start}..${run.yield.window.end} (${inScope.length} records)`,
-    },
-    outDir: runDir(run.runId),
-    nativeChartNote: null,
-  });
-  const agreement: { record_id: string; agrees: boolean; detail: string }[] = [];
-  if (spec.preset === "fail_bins_vs_lot_peers") {
-    for (const g of result.groups as PresetGroup[]) {
-      const inv = (run.investigation?.items ?? []).find((i: any) => String(i.recordId) === g.recordId);
-      if (!inv) continue;
-      const same =
-        Math.abs(inv.yieldPct - g.yieldPct) < 1e-6 &&
-        inv.peerGroup.records === g.peers.records &&
-        Math.abs((inv.peerGroup.meanYieldPct ?? NaN) - (g.peers.meanYieldPct ?? NaN)) < 1e-6 &&
-        JSON.stringify(inv.excessBins.map((b: any) => b.bin)) === JSON.stringify(g.bins.map((b) => b.bin));
-      agreement.push({ record_id: g.recordId, agrees: same, detail: same ? "yield, peer group and excess-bin ranking match the investigation" : "differs from the investigation; see groups" });
-    }
-  }
-  updateRun(
-    run.runId,
-    (x) => {
-      x.dataproDesktop = { ...(x.dataproDesktop ?? {}), analyses: [...(x.dataproDesktop?.analyses ?? []), { ...result, agreementWithInvestigation: agreement }] };
-    },
-    "datapro_desktop_analyze",
-    `${spec.preset} on table ${imp.table.id}: cross-check ${result.crossCheck.ok ? "ok" : "FAILED"}`,
-  );
-  return {
-    status: result.crossCheck.ok ? "ok" : "cross_check_failed",
-    run_id: run.runId,
-    analysis_id: result.analysisId,
-    datapro_desktop: { workbook: workbookLabel(st), table_id: imp.table.id, table_name: result.source.tableName, rows_read: result.source.rowsRead },
-    spec,
-    method: result.method,
-    groups: result.groups,
-    cross_check: result.crossCheck,
-    agreement_with_investigation: agreement,
-    chart: { ref: result.charts.ref, charts: result.charts.specs.map((c) => c.title) },
-    next_step: 'report_create_pptx (Stellarmind Yield extension) can now include {"section":"datapro_comparison","source":"desktop"}.',
-  };
 }
 
 // ---------------------------------------------------------------------------------------------

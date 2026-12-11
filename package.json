@@ -2,21 +2,17 @@
   "name": "stellarmind-mcp",
   "version": "0.3.0",
   "private": true,
-  "description": "MCP servers for goose: Stellarmind Yield (YMSPro + DataPro Web + PowerPoint report), DataPro Desktop (drives the APX-DataPro app open on the PC) and YMSPro (operates APX-YMSPro in a hidden browser, read-only).",
+  "description": "MCP servers for goose: DataPro Desktop (drives the APX-DataPro app open on the PC without taking over the screen) and YMSPro (operates APX-YMSPro in a hidden browser, read-only).",
   "type": "module",
   "bin": {
     "stellarmind-mcp": "dist/cli.js",
-    "stellarmind-yield": "dist/server.js",
     "datapro-desktop-mcp": "dist/desktop-server.js",
     "ymspro-mcp": "dist/ymspro-server.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/server.js",
-    "dev": "tsx src/server.ts",
     "test": "vitest run",
     "login": "tsx scripts/login.ts",
-    "e2e": "tsx scripts/mcp-e2e.ts",
     "e2e:ymspro": "tsx scripts/ymspro-e2e.ts",
     "check-secrets": "tsx scripts/check-secrets.ts",
     "start:desktop": "node dist/desktop-server.js",
@@ -47,8 +43,6 @@
   "files": [
     "dist/**/*.js",
     "config/environments.json",
-    "config/sources.example.json",
-    "config/products/*.json",
     "README.md"
   ]
 }

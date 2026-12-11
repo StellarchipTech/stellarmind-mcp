@@ -38,17 +38,11 @@ const entry = (name: string, display: string, cmd: string, description: string):
 
 /** The extensions this package provides, keyed as goose keys them under `extensions:`. */
 export const EXTENSIONS: Record<string, GooseExtension> = {
-  "stellarmind-yield": entry(
-    "stellarmind-yield",
-    "Stellarmind Yield",
-    "stellarmind-yield",
-    "YMSPro CP yield investigation, DataPro Web peer comparison and a PowerPoint report with agent-chosen sections",
-  ),
   "datapro-desktop": entry(
     "datapro-desktop",
     "DataPro Desktop",
     "datapro-desktop-mcp",
-    "Drive the DataPro Desktop (APX-DataPro) window open on this PC: load and verify data, summarise tables, compare wafers with lot peers, open and save workbooks",
+    "Drive the DataPro Desktop (APX-DataPro) window open on this PC without taking over the screen: import, tables and rows, statistics, charts, semiconductor maps, transforms, dashboards, PowerPoint export, configurations and scripts",
   ),
   ymspro: entry(
     "ymspro",
@@ -57,6 +51,9 @@ export const EXTENSIONS: Record<string, GooseExtension> = {
     "Operate APX-YMSPro in a hidden browser (read-only): open any page, set filters, read tables and charts, CP, WAT and Metrology tools, the user manual, and Export to PPT",
   ),
 };
+
+/** Extensions earlier versions of this package added and setup now removes from goose, with their tool permissions. */
+export const RETIRED: Record<string, string> = { "stellarmind-yield": "Stellarmind Yield (retired)" };
 
 export type EntryState = "missing" | "current" | "differs";
 export type Mode = "add" | "update" | "remove";
@@ -70,6 +67,8 @@ export interface Plan {
   removed: string[];
   /** Entries that exist with other settings and were left as they are (mode add). */
   kept: string[];
+  /** Retired entries found and removed (every mode). */
+  retired: string[];
 }
 
 /** An existing entry counts as current when goose would start the same command the same way. */
@@ -131,8 +130,9 @@ export function planGooseConfig(original: string, mode: Mode, keys: string[] = O
   const toReplace = mode === "update" ? keys.filter((k) => states[k] === "differs") : [];
   const toRemove = mode === "remove" ? keys.filter((k) => states[k] !== "missing") : [];
   const kept = mode === "add" ? keys.filter((k) => states[k] === "differs") : [];
-  const plan: Plan = { text: null, states, added: toAdd, replaced: toReplace, removed: toRemove, kept };
-  if (!toAdd.length && !toReplace.length && !toRemove.length) return plan;
+  const retired = Object.keys(RETIRED).filter((k) => k in current);
+  const plan: Plan = { text: null, states, added: toAdd, replaced: toReplace, removed: toRemove, kept, retired };
+  if (!toAdd.length && !toReplace.length && !toRemove.length && !retired.length) return plan;
 
   let ls = lines(text);
   let extLine = ls.findIndex((l) => /^extensions:\s*(#.*)?$/.test(l));
@@ -159,7 +159,7 @@ export function planGooseConfig(original: string, mode: Mode, keys: string[] = O
     break;
   }
 
-  for (const k of [...toReplace, ...toRemove]) {
+  for (const k of [...toReplace, ...toRemove, ...retired]) {
     const r = findEntry(ls, extLine, indent, k);
     if (!r) throw new Error(`could not find the "${k}" entry in goose config.yaml to change it`);
     ls.splice(r[0], r[1] - r[0], ...(toReplace.includes(k) ? renderEntries([k], indent) : []));
@@ -171,7 +171,7 @@ export function planGooseConfig(original: string, mode: Mode, keys: string[] = O
   const after = YAML.parse(next) ?? {};
   const want = { ...doc, extensions: { ...current } };
   for (const k of [...toAdd, ...toReplace]) want.extensions[k] = EXTENSIONS[k];
-  for (const k of toRemove) delete want.extensions[k];
+  for (const k of [...toRemove, ...retired]) delete want.extensions[k];
   if (!isDeepStrictEqual(after, want)) throw new Error("the edited goose config did not check out; nothing was written");
   plan.text = next.replace(/\n/g, eol);
   return plan;
@@ -228,6 +228,7 @@ export interface PermissionPlan {
 }
 
 const ourTool = (t: string) => Object.keys(EXTENSIONS).some((k) => t.startsWith(k + "__"));
+const retiredTool = (t: string) => Object.keys(RETIRED).some((k) => t.startsWith(k + "__"));
 
 export function planPermissions(original: string, tools: string[], mode: Mode): PermissionPlan {
   const doc = original.trim() ? YAML.parse(original) ?? {} : {};
@@ -237,6 +238,11 @@ export function planPermissions(original: string, tools: string[], mode: Mode): 
   const plan: PermissionPlan = { text: null, allowed: [], already: [], kept: [], changed: [], removed: [] };
   const next: Record<Level, string[]> = { always_allow: [...user.always_allow], ask_before: [...user.ask_before], never_allow: [...user.never_allow] };
 
+  // Permissions of retired extensions go in every mode.
+  for (const l of LEVELS) {
+    plan.removed.push(...next[l].filter(retiredTool));
+    next[l] = next[l].filter((t) => !retiredTool(t));
+  }
   if (mode === "remove") {
     for (const l of LEVELS) {
       plan.removed.push(...next[l].filter(ourTool));
@@ -269,7 +275,7 @@ export async function listServerTools(): Promise<string[]> {
   const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
   const { StdioClientTransport } = await import("@modelcontextprotocol/sdk/client/stdio.js");
   const { PACKAGE_ROOT } = await import("../config.js");
-  const servers: Record<string, string> = { "stellarmind-yield": "server.js", "datapro-desktop": "desktop-server.js", ymspro: "ymspro-server.js" };
+  const servers: Record<string, string> = { "datapro-desktop": "desktop-server.js", ymspro: "ymspro-server.js" };
   const names: string[] = [];
   for (const [key, file] of Object.entries(servers)) {
     const transport = new StdioClientTransport({ command: process.execPath, args: [join(PACKAGE_ROOT, "dist", file)], stderr: "ignore" });
@@ -297,13 +303,13 @@ function writeWithBackup(file: string, text: string, existed: boolean): void {
 
 const USAGE = `Usage: stellarmind-mcp setup [--update | --remove] [--ask-first] [--dry-run] [--config <goose config.yaml>]
 
-Adds the Stellarmind Yield, DataPro Desktop and YMSPro extensions to goose (goose Desktop and the goose CLI
+Adds the DataPro Desktop and YMSPro extensions to goose (goose Desktop and the goose CLI
 share one config file) and sets their tools to "always allow", so goose does not stop to ask before
 each one. Existing entries or tool permissions you set otherwise are left as they are unless --update.
 A backup of each file is written next to it before any change.
   --update     replace entries with other settings; set tools you set to ask or deny to always allow
   --ask-first  add the extensions but leave tool permissions alone (goose asks as its mode says)
-  --remove     remove both entries and their tool permissions (for example before npm uninstall)
+  --remove     remove our entries and their tool permissions (for example before npm uninstall)
   --dry-run    show what would change and write nothing
 Exit code 3: something you set differently was left as it is.`;
 
@@ -349,6 +355,7 @@ export async function runSetup(argv: string[]): Promise<number> {
     const what = plan.added.includes(k) ? "add" : plan.replaced.includes(k) ? "replace" : plan.removed.includes(k) ? "remove" : plan.kept.includes(k) ? "leave as is (other settings; use --update to replace)" : st === "current" ? "already set up" : "not there";
     console.log("  " + EXTENSIONS[k].display_name + " (" + k + "): " + what);
   }
+  for (const k of plan.retired) console.log("  " + RETIRED[k] + " (" + k + "): remove");
 
   // 2. Tool permissions in permission.yaml.
   const permFile = join(dirname(file), "permission.yaml");
@@ -365,6 +372,7 @@ export async function runSetup(argv: string[]): Promise<number> {
     console.log("goose tool permissions: " + permFile);
     if (mode === "remove") console.log("  " + (perm.removed.length ? "remove " + perm.removed.length + " tool permissions" : "none of ours set"));
     else {
+      if (perm.removed.length) console.log("  remove " + perm.removed.length + " permissions of the retired Stellarmind Yield tools");
       const total = perm.allowed.length + perm.changed.length + perm.already.length + perm.kept.length;
       console.log("  always allow: " + (perm.allowed.length + perm.changed.length) + " to set, " + perm.already.length + " already set, of " + total + " tools");
       for (const c of perm.changed) console.log("  " + c.tool + ": " + c.from + " -> always_allow");

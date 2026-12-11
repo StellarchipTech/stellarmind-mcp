@@ -1,9 +1,0 @@
-{
-  "$comment": "Copy to %APPDATA%\StellarmindYield\sources.json (or point STELLARMIND_SOURCES_FILE at it). YMSPro export files used only when a product has no CP data in the live YMSPro instance; results always say when this source is used. Relative paths resolve against this file's folder.",
-  "exports": {
-    "<ProductFamily>": {
-      "file": "C:/path/to/<ProductFamily>_Wafer_Yield.csv",
-      "description": "YMSPro CP1/CP2 wafer-yield export for <ProductFamily>."
-    }
-  }
-}

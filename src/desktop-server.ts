@@ -14,7 +14,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { PACKAGE_VERSION } from "./config.js";
 import { DataProDesktop } from "./desktop/app.js";
-import { desktopAnalyze, desktopDescribeTable, desktopGuard, desktopImport, desktopOpenWorkbook, desktopReadRows, desktopSaveWorkbook, desktopStatus } from "./tools/desktop.js";
+import { desktopDescribeTable, desktopGuard, desktopImport, desktopOpenWorkbook, desktopReadRows, desktopSaveWorkbook, desktopStatus } from "./tools/desktop.js";
 import { desktopCapture, desktopCreateTable, desktopEditRows, desktopExportTable, desktopFilterRows, desktopImportFiles, desktopImportFormats, desktopTable, withAppMessages } from "./tools/desktop-data.js";
 import { desktopStatistics, desktopStatisticsCatalog } from "./tools/desktop-stats.js";
 import { desktopChart, desktopChartCatalog, desktopSheets } from "./tools/desktop-charts.js";
@@ -33,9 +33,8 @@ import { log } from "./util/log.js";
 const INSTRUCTIONS = `DataPro Desktop (APX-DataPro on this PC): work in the DataPro window the user has open. Tables you load appear in that window.
 
 - Start with datapro_desktop_status. If it says not_running, start DataPro with launch: true. If it says restart_required, ask the user to save their work and close DataPro Desktop themselves, then call it with launch: true. Never close DataPro yourself.
-- datapro_desktop_import loads CSV files (file_paths) or a Stellarmind dataset (run_id from yms_get_yield) as a new table and verifies every cell against the source. DataPro never replaces an existing table: a duplicate name gets a suffix, which the result reports.
+- datapro_desktop_import loads CSV files (file_paths) as a new table and verifies every cell against the source. DataPro never replaces an existing table: a duplicate name gets a suffix, which the result reports.
 - datapro_desktop_read_rows and datapro_desktop_describe_table read values back from DataPro (summary statistics, optional group_by comparison).
-- datapro_desktop_analyze(run_id) compares the run's investigated wafers with their same-lot peers from DataPro Desktop's values and cross-checks against the source. Afterwards report_create_pptx (Stellarmind Yield extension) can include {"section":"datapro_comparison","source":"desktop"}.
 - Loaded tables stay unsaved until datapro_desktop_save_workbook. It never replaces an existing file unless the user agreed (overwrite: true).
 - datapro_desktop_open_workbook stops with unsaved_changes if the open workbook has unsaved work. Ask the user whether to save first or to let DataPro ask them in its own dialog (if_unsaved: "ask_in_app"). Never discard their work.
 
@@ -113,13 +112,10 @@ server.registerTool(
     title: "Load data into DataPro Desktop",
     description:
       "Load data into the open DataPro Desktop workbook as a new table, the way DataPro's own CSV import does, then verify it against the source by reading it back: row count, column names and every cell. " +
-      "Either file_paths (CSV files are checked cell by cell; other formats: TXT, Excel, AD3/AD5, STDF, Klarf, Pin Board, WAT.lot, MDM, S-parameter, or a DataPro plugin parser such as WAT Data (S)/(T), report each table's rows and columns) or run_id / dataset_id (a Stellarmind dataset from yms_get_yield; adds the yield-specific checks and records the import in the run). " +
-      "A retry for the same run reuses the verified table if it is still open. The table is unsaved until datapro_desktop_save_workbook.",
+      "file_paths (CSV files are checked cell by cell; other formats: TXT, Excel, AD3/AD5, STDF, Klarf, Pin Board, WAT.lot, MDM, S-parameter, or a DataPro plugin parser such as WAT Data (S)/(T), report each table's rows and columns). The table is unsaved until datapro_desktop_save_workbook.",
     inputSchema: {
-      file_paths: z.array(z.string()).min(1).max(50).optional().describe("Absolute paths of CSV files to load as one table."),
-      run_id: z.string().optional(),
-      dataset_id: z.string().optional(),
-      table_name: z.string().optional().describe("Table name to show in DataPro; default the file name (or SM_<product>_<dataset_id> for a run)."),
+      file_paths: z.array(z.string()).min(1).max(50).describe("Absolute paths of the files to load."),
+      table_name: z.string().optional().describe("Table name to show in DataPro; default the file name."),
       format: z.enum(["csv", "txt", "excel", "ad3", "stdf", "klarf", "pinboard", "wat_lot", "mdm", "snp", "parser"]).optional().describe("Default: from the file extension. klarf and pinboard files must say so."),
       parser: z.string().optional().describe("A DataPro plugin parser name or id (see datapro_desktop_import_formats), e.g. \"WAT Data (T)\"."),
       separate_tables: z.boolean().optional().describe("Load each file as its own table instead of one combined table."),
@@ -130,8 +126,8 @@ server.registerTool(
     },
   },
   (a) => {
-    const plainCsv = !!a.file_paths?.length && !a.format && !a.parser && !a.separate_tables && a.file_paths.every((p) => /\.csv$/i.test(p));
-    if (a.file_paths?.length && !a.run_id && !a.dataset_id && !plainCsv) return respond("datapro_desktop_import", () => desktopImportFiles(app, a as any))();
+    const plainCsv = !a.format && !a.parser && !a.separate_tables && a.file_paths.every((p) => /\.csv$/i.test(p));
+    if (!plainCsv) return respond("datapro_desktop_import", () => desktopImportFiles(app, a as any))();
     return respond("datapro_desktop_import", () => desktopImport(app, a))();
   },
 );
@@ -155,32 +151,6 @@ server.registerTool(
     inputSchema: { table, columns: z.array(z.string()).optional().describe("Default: every column."), group_by: z.string().optional(), max_groups: z.number().int().min(1).max(200).optional() },
   },
   (a) => respond("datapro_desktop_describe_table", () => desktopDescribeTable(app, a))(),
-);
-
-server.registerTool(
-  "datapro_desktop_analyze",
-  {
-    title: "Compare wafers with lot peers in DataPro Desktop",
-    description:
-      "For a run imported with datapro_desktop_import: default preset fail_bins_vs_lot_peers compares the investigated wafers with the other wafers of their lot, per stage (yield gap and fail-bin excess pp), from values read back from DataPro Desktop, and cross-checks every number against the source dataset. Preset custom_compare compares numeric columns for a selection vs peers. Recorded in the run for the report's datapro_comparison section.",
-    inputSchema: {
-      run_id: z.string(),
-      analysis_spec: z
-        .union([
-          z.object({ preset: z.literal("fail_bins_vs_lot_peers"), record_ids: z.array(z.string()).optional(), include_other_stages: z.boolean().optional(), top_bins: z.number().int().optional(), min_excess_pp: z.number().optional() }),
-          z.object({
-            preset: z.literal("custom_compare"),
-            measures: z.array(z.string()).min(1),
-            selection: z.object({ column: z.string(), values: z.array(z.string()).min(1) }),
-            peers: z.union([z.object({ rule: z.literal("same_lot_same_stage") }), z.object({ rule: z.literal("same_stage") }), z.object({ rule: z.literal("values"), column: z.string(), values: z.array(z.string()) })]),
-            split_by: z.string().optional(),
-            statistic: z.enum(["mean", "median"]).optional(),
-          }),
-        ])
-        .optional(),
-    },
-  },
-  (a) => respond("datapro_desktop_analyze", () => desktopAnalyze(app, a as any))(),
 );
 
 server.registerTool(

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
  * stellarmind-mcp: the command a person types (goose setup, sign-in, version). The MCP servers
- * themselves are the stellarmind-yield, datapro-desktop-mcp and ymspro-mcp commands goose starts.
+ * themselves are the datapro-desktop-mcp and ymspro-mcp commands goose starts.
  */
-const HELP = `stellarmind-mcp: set up and sign in for the Stellarmind MCP servers for goose.
+const HELP = `stellarmind-mcp: set up and sign in for the Stellarmind MCP servers (DataPro Desktop, YMSPro) for goose.
 
-  stellarmind-mcp setup       add Stellarmind Yield, DataPro Desktop and YMSPro to goose (setup --help)
-  stellarmind-mcp login       sign in to YMSPro / DataPro Web in the dedicated browser window
+  stellarmind-mcp setup       add DataPro Desktop and YMSPro to goose (setup --help)
+  stellarmind-mcp login       sign in to YMSPro in the dedicated browser window
   stellarmind-mcp --version`;
 
 const sub = process.argv[2];

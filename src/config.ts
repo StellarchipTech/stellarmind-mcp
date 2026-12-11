@@ -76,28 +76,3 @@ export function listEnvironments(): string[] {
   return Object.keys(environmentsFile().data.environments);
 }
 
-export interface ExportSource {
-  file: string;
-  description: string;
-}
-
-/**
- * Configured YMSPro export files per product (sources.json in the user's settings folder, or
- * STELLARMIND_SOURCES_FILE). Used only when the live YMSPro instance has no CP data for the product.
- */
-export function exportSource(product: string): ExportSource | null {
-  try {
-    const f = readJson<{ exports?: Record<string, ExportSource> }>(process.env.STELLARMIND_SOURCES_FILE, "sources.json");
-    const s = f?.data.exports?.[product];
-    if (!s) return null;
-    return { ...s, file: isAbsolute(s.file) ? s.file : join(dirname(f!.file), s.file) };
-  } catch {
-    return null;
-  }
-}
-
-/** Optional bin dictionary for a product: products/<product>.json in the settings folders. */
-export function productFile(product: string): string | null {
-  if (!/^[\w.-]+$/.test(product)) return null;
-  return configFile("products", `${product}.json`);
-}

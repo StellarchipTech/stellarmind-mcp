@@ -33,7 +33,7 @@ const check = (name, ok, detail = "") => {
 };
 
 const tools = (await desk.listTools()).tools.map((t) => t.name).sort();
-check("seven desktop tools", tools.length === 7, tools.join(", "));
+check("original seven desktop tools present", ["datapro_desktop_status", "datapro_desktop_import", "datapro_desktop_read_rows", "datapro_desktop_describe_table", "datapro_desktop_analyze", "datapro_desktop_open_workbook", "datapro_desktop_save_workbook"].every((t) => tools.includes(t)), `${tools.length} tools`);
 
 const st = await call(desk, "datapro_desktop_status");
 check("status ok", st.status === "ok", `DataPro ${st.app?.version}, backend ${st.app?.backend}, ${st.tables?.length} tables, unsaved ${st.workbook?.unsaved_changes}`);

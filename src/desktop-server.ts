@@ -15,6 +15,7 @@ import { z } from "zod";
 import { PACKAGE_VERSION } from "./config.js";
 import { DataProDesktop } from "./desktop/app.js";
 import { desktopAnalyze, desktopDescribeTable, desktopGuard, desktopImport, desktopOpenWorkbook, desktopReadRows, desktopSaveWorkbook, desktopStatus } from "./tools/desktop.js";
+import { desktopCapture, desktopCreateTable, desktopEditRows, desktopExportTable, desktopFilterRows, desktopImportFiles, desktopImportFormats, desktopTable, withAppMessages } from "./tools/desktop-data.js";
 import type { ToolResult } from "./tools/runtime.js";
 import { log } from "./util/log.js";
 
@@ -28,6 +29,11 @@ const INSTRUCTIONS = `DataPro Desktop (APX-DataPro on this PC): work in the Data
 - Loaded tables stay unsaved until datapro_desktop_save_workbook. It never replaces an existing file unless the user agreed (overwrite: true).
 - datapro_desktop_open_workbook stops with unsaved_changes if the open workbook has unsaved work. Ask the user whether to save first or to let DataPro ask them in its own dialog (if_unsaved: "ask_in_app"). Never discard their work.
 
+- The user keeps working while you do: every tool works through DataPro's own code, never the mouse, keyboard or screen, and never brings DataPro to the front. To see what DataPro shows (a table, a chart, a popup), use datapro_desktop_capture instead of asking the user or taking over the screen.
+- Importing: datapro_desktop_import takes CSV, TXT, Excel, AD3/AD5, STDF, Klarf, Pin Board, WAT.lot, MDM, S-parameter files and DataPro's plugin parsers; datapro_desktop_import_formats lists them for this DataPro. datapro_desktop_create_table makes a table from values.
+- Tables and rows: datapro_desktop_table (rename, duplicate, delete, freeze), datapro_desktop_edit_rows (add, set_value, delete), datapro_desktop_filter_rows (filter out/in, reset), datapro_desktop_export_table (CSV, Excel, HTML). Rows are chosen by index, range or where conditions. Deleting a table or rows needs the user's agreement first (confirm: true).
+- If a result has app_messages, DataPro showed those popups during the call; the connector closed them. Report them.
+
 This is DataPro Desktop, not DataPro Web. Use it only when the user asks for DataPro Desktop; never use it as a silent substitute for DataPro Web. Report what the tools return (verification counts, renamed tables, unsaved state).`;
 
 const app = new DataProDesktop();
@@ -37,7 +43,7 @@ function respond(name: string, run: () => Promise<ToolResult>) {
   return async () => {
     const t0 = Date.now();
     log("info", `tool ${name} start`);
-    const result = await desktopGuard(run);
+    const result = withAppMessages(app, await desktopGuard(run));
     log(result.status === "error" ? "error" : "info", `tool ${name} done`, { status: result.status, ms: Date.now() - t0, ...(result.status === "error" ? { message: result.message } : {}) });
     return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 1) }], isError: result.status === "error" };
   };
@@ -53,7 +59,13 @@ server.registerTool(
       "Whether DataPro Desktop is installed, running and connectable; the open workbook (path, unsaved changes) and its tables with row and column counts. launch: true starts DataPro Desktop with the local connector when it is not running; a copy already running without the connector is never closed (status restart_required).",
     inputSchema: { launch: z.boolean().optional().describe("Start DataPro Desktop if it is not running.") },
   },
-  (a) => respond("datapro_desktop_status", () => desktopStatus(app, a))(),
+  (a) =>
+    respond("datapro_desktop_status", async () => {
+      const r = await desktopStatus(app, a);
+      if (r.status !== "ok") return r;
+      const dialogs = await app.openDialogs().catch(() => []);
+      return dialogs.length ? { ...r, open_dialogs: dialogs, dialogs_note: "DataPro is showing these popups; they may be waiting for the user." } : r;
+    })(),
 );
 
 server.registerTool(
@@ -62,16 +74,27 @@ server.registerTool(
     title: "Load data into DataPro Desktop",
     description:
       "Load data into the open DataPro Desktop workbook as a new table, the way DataPro's own CSV import does, then verify it against the source by reading it back: row count, column names and every cell. " +
-      "Either file_paths (one or more CSV files with the same header, loaded as one table) or run_id / dataset_id (a Stellarmind dataset from yms_get_yield; adds the yield-specific checks and records the import in the run). " +
+      "Either file_paths (CSV files are checked cell by cell; other formats: TXT, Excel, AD3/AD5, STDF, Klarf, Pin Board, WAT.lot, MDM, S-parameter, or a DataPro plugin parser such as WAT Data (S)/(T), report each table's rows and columns) or run_id / dataset_id (a Stellarmind dataset from yms_get_yield; adds the yield-specific checks and records the import in the run). " +
       "A retry for the same run reuses the verified table if it is still open. The table is unsaved until datapro_desktop_save_workbook.",
     inputSchema: {
       file_paths: z.array(z.string()).min(1).max(50).optional().describe("Absolute paths of CSV files to load as one table."),
       run_id: z.string().optional(),
       dataset_id: z.string().optional(),
       table_name: z.string().optional().describe("Table name to show in DataPro; default the file name (or SM_<product>_<dataset_id> for a run)."),
+      format: z.enum(["csv", "txt", "excel", "ad3", "stdf", "klarf", "pinboard", "wat_lot", "mdm", "snp", "parser"]).optional().describe("Default: from the file extension. klarf and pinboard files must say so."),
+      parser: z.string().optional().describe("A DataPro plugin parser name or id (see datapro_desktop_import_formats), e.g. \"WAT Data (T)\"."),
+      separate_tables: z.boolean().optional().describe("Load each file as its own table instead of one combined table."),
+      separator: z.string().optional().describe("TXT only: column separator; default detected from the header."),
+      sheets: z.union([z.array(z.string()), z.literal("all")]).optional().describe("Excel only: sheet names, or \"all\"; default the first sheet. One table per sheet unless merge_sheets."),
+      merge_sheets: z.boolean().optional().describe("Excel only: load the chosen sheets (and files) as one table."),
+      stdf_tables: z.array(z.string()).optional().describe("STDF only: which output tables to create (default all); names from datapro_desktop_import_formats."),
     },
   },
-  (a) => respond("datapro_desktop_import", () => desktopImport(app, a))(),
+  (a) => {
+    const plainCsv = !!a.file_paths?.length && !a.format && !a.parser && !a.separate_tables && a.file_paths.every((p) => /\.csv$/i.test(p));
+    if (a.file_paths?.length && !a.run_id && !a.dataset_id && !plainCsv) return respond("datapro_desktop_import", () => desktopImportFiles(app, a as any))();
+    return respond("datapro_desktop_import", () => desktopImport(app, a))();
+  },
 );
 
 server.registerTool(
@@ -141,6 +164,113 @@ server.registerTool(
     inputSchema: { path: z.string().optional().describe("Absolute .dgz path; default the workbook's current file."), overwrite: z.boolean().optional() },
   },
   (a) => respond("datapro_desktop_save_workbook", () => desktopSaveWorkbook(app, a))(),
+);
+
+const rowSelection = z
+  .object({
+    indexes: z.array(z.number().int().min(0)).optional().describe("0-based row positions in the table's original order."),
+    ranges: z.array(z.object({ start: z.number().int().min(0), count: z.number().int().min(1) })).optional(),
+    where: z
+      .array(
+        z.object({
+          column: z.string(),
+          op: z.enum(["eq", "ne", "lt", "le", "gt", "ge", "in", "not_in", "contains", "empty", "not_empty"]),
+          value: z.union([z.string(), z.number(), z.boolean(), z.null()]).optional(),
+          values: z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
+        }),
+      )
+      .optional()
+      .describe("Conditions, all of which must hold (AND). Combined with indexes/ranges, only rows meeting both are chosen."),
+  })
+  .describe("Which rows: indexes, ranges and/or where conditions.");
+
+server.registerTool(
+  "datapro_desktop_import_formats",
+  {
+    title: "DataPro Desktop import formats",
+    description: "The file formats datapro_desktop_import accepts, the STDF output tables, the plugin parsers installed in this DataPro (WAT, customer CP/WAT parsers, Python parsers) and DataPro's own Import menu for this version.",
+    inputSchema: {},
+  },
+  () => respond("datapro_desktop_import_formats", () => desktopImportFormats(app))(),
+);
+
+server.registerTool(
+  "datapro_desktop_create_table",
+  {
+    title: "Create a DataPro Desktop table from values",
+    description: "Create a new table in the open workbook from column names and rows of values (like File ▸ New Data Table or pasting), then read it back to check every cell.",
+    inputSchema: {
+      table_name: z.string(),
+      columns: z.array(z.string()).min(1).max(500),
+      rows: z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()]))).max(20000),
+    },
+  },
+  (a) => respond("datapro_desktop_create_table", () => desktopCreateTable(app, a))(),
+);
+
+server.registerTool(
+  "datapro_desktop_table",
+  {
+    title: "Rename, duplicate, delete or freeze a table",
+    description: "Manage a table in the open workbook: rename (new_name), duplicate, delete (needs confirm: true after the user agreed), freeze or unfreeze (a frozen table stops following changes in its source).",
+    inputSchema: { table, action: z.enum(["rename", "duplicate", "delete", "freeze", "unfreeze"]), new_name: z.string().optional(), confirm: z.boolean().optional() },
+  },
+  (a) => respond("datapro_desktop_table", () => desktopTable(app, a))(),
+);
+
+server.registerTool(
+  "datapro_desktop_edit_rows",
+  {
+    title: "Add, delete or set rows in a DataPro Desktop table",
+    description:
+      "add: append count empty rows. set_value: set columns to value (null empties) in the chosen rows, then read them back to check. delete: delete the chosen rows (needs confirm: true after the user agreed; rows generated from them go too). Rows are chosen by index, range or where conditions.",
+    inputSchema: { table, action: z.enum(["add", "delete", "set_value"]), count: z.number().int().optional(), rows: rowSelection.optional(), columns: z.array(z.string()).optional(), value: z.union([z.string(), z.number(), z.null()]).optional(), confirm: z.boolean().optional() },
+  },
+  (a) => respond("datapro_desktop_edit_rows", () => desktopEditRows(app, a as any))(),
+);
+
+server.registerTool(
+  "datapro_desktop_filter_rows",
+  {
+    title: "Filter rows in or out",
+    description: "DataPro's Filter Out / Filter In: filter_out hides the chosen rows from charts and statistics (they stay in the table), filter_in keeps only them, reset brings all rows back. Returns how many rows are filtered out now.",
+    inputSchema: { table, mode: z.enum(["filter_out", "filter_in", "reset"]), rows: rowSelection.optional() },
+  },
+  (a) => respond("datapro_desktop_filter_rows", () => desktopFilterRows(app, a as any))(),
+);
+
+server.registerTool(
+  "datapro_desktop_export_table",
+  {
+    title: "Export a DataPro Desktop table",
+    description: "Write a table (optionally only some columns) to a CSV, Excel (.xlsx) or HTML file, as Export does. Never replaces an existing file unless overwrite is true after the user agreed.",
+    inputSchema: { table, path: z.string().describe("Absolute file path."), format: z.enum(["csv", "excel", "html"]).optional().describe("Default from the extension, else csv."), columns: z.array(z.string()).optional(), overwrite: z.boolean().optional() },
+  },
+  (a) => respond("datapro_desktop_export_table", () => desktopExportTable(app, a))(),
+);
+
+server.registerTool(
+  "datapro_desktop_capture",
+  {
+    title: "Picture of the DataPro Desktop window",
+    description:
+      "A PNG of what DataPro Desktop shows right now (tables, charts, dialogs), taken from the app itself: it works while the window is behind other windows and never moves, focuses or clicks anything, so the user can keep working. Saved to path (default a captures folder) and returned as an image. Also lists any popups DataPro is showing.",
+    inputSchema: { path: z.string().optional().describe("Where to save the PNG (absolute).") },
+  },
+  async (a) => {
+    const t0 = Date.now();
+    log("info", "tool datapro_desktop_capture start");
+    let png: Buffer | null = null;
+    const result = await desktopGuard(async () => {
+      const r = await desktopCapture(app, a);
+      png = r.png;
+      return r.result;
+    });
+    log(result.status === "error" ? "error" : "info", "tool datapro_desktop_capture done", { status: result.status, ms: Date.now() - t0 });
+    const content: any[] = [{ type: "text" as const, text: JSON.stringify(result, null, 1) }];
+    if (png) content.push({ type: "image" as const, data: (png as Buffer).toString("base64"), mimeType: "image/png" });
+    return { content, isError: result.status === "error" };
+  },
 );
 
 async function shutdown(code = 0) {

@@ -120,6 +120,34 @@ const IN_PAGE = {
   },
 };
 
+/** Helpers available to code passed to DataProDesktop.run (see there). */
+const IN_APP_PRELUDE = `
+const $root = document.querySelector("#app").__vue__;
+const $s = $root.$store;
+const $find = (name) => { let r = null; (function w(v) { if (r) return; if (v.$options.name === name) r = v; else v.$children.forEach(w); })($root); return r; };
+const $header = $find("reportHeader");
+const $msg = (e) => { const d = e && (e.data || (e.response && e.response.data)); return String((d && d.message) || (e && e.message) || e || "unknown error").split("\\n")[0].slice(0, 400); };
+const $cb = (action, payload) => new Promise((resolve, reject) => {
+  const p = $s.dispatch(action, Object.assign({}, payload, { success: resolve, callback: (e) => reject(new Error($msg(e))) }));
+  if (p && p.then) p.then((r) => { if (r !== undefined) resolve(r); }, (e) => reject(new Error($msg(e))));
+});
+const $visible = (el) => !!el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden" && getComputedStyle(el).display !== "none";
+const $dialogs = () => {
+  const out = [];
+  document.querySelectorAll(".swal-overlay--show-modal .swal-modal").forEach((el) => {
+    const text = [el.querySelector(".swal-title"), el.querySelector(".swal-text")].filter(Boolean).map((x) => x.textContent.trim()).filter(Boolean).join(": ");
+    out.push({ el, text: text || el.textContent.trim().slice(0, 400), close: () => { const b = el.querySelector(".swal-button--cancel") || el.querySelector(".swal-button"); if (b) b.click(); } });
+  });
+  document.querySelectorAll(".el-message-box__wrapper").forEach((el) => {
+    if (!$visible(el)) return;
+    const text = [el.querySelector(".el-message-box__title"), el.querySelector(".el-message-box__message")].filter(Boolean).map((x) => x.textContent.trim()).filter(Boolean).join(": ");
+    out.push({ el, text, close: () => { const b = el.querySelector(".el-message-box__btns button:not(.el-button--primary)") || el.querySelector(".el-message-box__headerbtn"); if (b) b.click(); } });
+  });
+  return out;
+};
+const $wait = async (ms = 300000) => { const t0 = Date.now(); await new Promise((r) => setTimeout(r, 200)); while (Date.now() - t0 < ms && ($s.state.report.fullScreenLoading || $s.state.report.loading)) await new Promise((r) => setTimeout(r, 250)); };
+`;
+
 export class DataProDesktop implements TableReader {
   private browser: Browser | null = null;
   private page: Page | null = null;
@@ -209,6 +237,66 @@ export class DataProDesktop implements TableReader {
     return page.evaluate(IN_PAGE.state);
   }
 
+  /**
+   * Run an async function body inside the DataPro window, with `arg` and these helpers in scope:
+   * $root (Vue root), $s (store), $find(name) (first component with that name), $header (the
+   * window's header component, which owns import/save), $cb(action, payload) (dispatch a store
+   * action that reports through success/callback instead of a promise), $msg(e) (error text).
+   * Only DataPro's own code runs; nothing is clicked, focused or brought to the front.
+   */
+  async run<T = any>(body: string, arg?: unknown): Promise<T> {
+    const page = await this.connect();
+    const r = (await page.evaluate(`(async (arg) => {
+${IN_APP_PRELUDE}
+const __before = new Set($dialogs().map((d) => d.el));
+const __mine = () => { const out = []; for (const d of $dialogs()) if (!__before.has(d.el)) { out.push(d.text); d.close(); } return out; };
+try {
+  const value = await (async () => {
+${body}
+  })();
+  await new Promise((r) => setTimeout(r, 150));
+  return { value, messages: __mine() };
+} catch (e) {
+  await new Promise((r) => setTimeout(r, 150));
+  return { error: $msg(e), messages: __mine() };
+}
+})(${JSON.stringify(arg ?? null)})`)) as { value?: T; error?: string; messages: string[] };
+    this.appMessages.push(...r.messages);
+    if (r.error !== undefined) throw new Error(r.messages.length ? `${r.error} (DataPro said: ${r.messages.join(" | ")})` : r.error);
+    return r.value as T;
+  }
+
+  /** Popups DataPro raised during tool calls (read and closed by run); taken by the tool layer. */
+  appMessages: string[] = [];
+  takeAppMessages(): string[] {
+    return this.appMessages.splice(0);
+  }
+
+  /** Popups open in the window right now (the user's or DataPro's own), without closing them. */
+  async openDialogs(): Promise<string[]> {
+    return this.run(`return $dialogs().map((d) => d.text);`);
+  }
+
+  /**
+   * PNG of the DataPro window as the app renders it, without looking at the screen: DevTools
+   * captures the page itself, so other windows on top do not matter and nothing is focused.
+   */
+  async capture(): Promise<Buffer> {
+    const page = await this.connect();
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      const r = (await Promise.race([
+        cdp.send("Page.captureScreenshot", { format: "png" }),
+        sleep(20_000).then(() => {
+          throw new Error("DataPro Desktop did not render a picture within 20 s. If its window is minimized, Windows pauses its drawing; restore it (it can stay behind other windows) and try again.");
+        }),
+      ])) as { data: string };
+      return Buffer.from(r.data, "base64");
+    } finally {
+      await cdp.detach().catch(() => {});
+    }
+  }
+
   async close() {
     await this.browser?.close().catch(() => {}); // disconnects only; DataPro stays open
     this.browser = null;
@@ -218,7 +306,7 @@ export class DataProDesktop implements TableReader {
 
   // ---------------------------------------------------------------- backend reads (TableReader)
 
-  private async api<T = any>(path: string, init: { method?: string; body?: unknown; query?: Record<string, string> } = {}): Promise<T> {
+  async request<T = any>(path: string, init: { method?: string; body?: unknown; query?: Record<string, string> } = {}): Promise<T> {
     const base = await this.backendUrl();
     const qs = init.query ? `?${new URLSearchParams(init.query)}` : "";
     const r = await fetch(`${base}${path}${qs}`, {
@@ -241,17 +329,17 @@ export class DataProDesktop implements TableReader {
   }
 
   async listTables(_ws = ""): Promise<DpTable[]> {
-    const r = await this.api<any>("/api/v1/g/data/tables");
+    const r = await this.request<any>("/api/v1/g/data/tables");
     return (Array.isArray(r) ? r : (r.data ?? [])) as DpTable[];
   }
 
   async columns(_ws: string, tableId: string): Promise<{ name: string; type: number }[]> {
-    const r = await this.api<any>("/api/v1/g/data/columns", { query: { tableId } });
+    const r = await this.request<any>("/api/v1/g/data/columns", { query: { tableId } });
     return (Array.isArray(r) ? r : (r.data ?? [])).map((c: any) => ({ name: c.name, type: c.type }));
   }
 
   async totalRows(_ws: string, tableId: string): Promise<number> {
-    const r = await this.api<any>(`/api/v1/g/table/getTotalRows/${encodeURIComponent(tableId)}`);
+    const r = await this.request<any>(`/api/v1/g/table/getTotalRows/${encodeURIComponent(tableId)}`);
     return Number(r.data);
   }
 
@@ -266,7 +354,7 @@ export class DataProDesktop implements TableReader {
   }
 
   async readRange(_ws: string, tableId: string, cols: string[], start: number, count: number): Promise<Record<string, unknown[]>> {
-    const r = await this.api<any>("/api/v1/g/table/data/queryByIndex", { body: { cols, index: { encoded: true, data: [start, count, 1] }, tableId, sortId: `${tableId}_0` } });
+    const r = await this.request<any>("/api/v1/g/table/data/queryByIndex", { body: { cols, index: { encoded: true, data: [start, count, 1] }, tableId, sortId: `${tableId}_0` } });
     const d = r.data?.data ?? {};
     for (const c of cols) {
       const len = (d[c] ?? []).length;
@@ -333,7 +421,6 @@ export class DataProDesktop implements TableReader {
    */
   async openWorkbook(file: string, waitMs = 120_000): Promise<{ opened: boolean; state: UiState }> {
     const page = await this.connect();
-    await page.bringToFront().catch(() => {});
     await page.evaluate((file: string) => {
       const root = (document.querySelector("#app") as any).__vue__;
       let header: any = null;

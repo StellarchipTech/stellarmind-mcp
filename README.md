@@ -32,6 +32,9 @@ Desktop extension. The PC needs access to the npm registry (or the company's mir
    The release file holds the compiled code of the three servers, the default settings and this README.
    npm downloads the six libraries it uses (about 48 MB) during the install. It puts three commands on
    PATH (`%APPDATA%\npm`): `stellarmind-yield`, `datapro-desktop-mcp` and `ymspro-mcp`.
+
+   The package used to be called `stellarmind-yield-mcp`. On a PC that has it, run
+   `npm uninstall -g stellarmind-yield-mcp` first; goose settings, sign-ins and runs carry over.
 2. **Add the extensions to goose:**
 
    ```powershell

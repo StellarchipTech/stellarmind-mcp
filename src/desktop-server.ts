@@ -16,6 +16,7 @@ import { PACKAGE_VERSION } from "./config.js";
 import { DataProDesktop } from "./desktop/app.js";
 import { desktopAnalyze, desktopDescribeTable, desktopGuard, desktopImport, desktopOpenWorkbook, desktopReadRows, desktopSaveWorkbook, desktopStatus } from "./tools/desktop.js";
 import { desktopCapture, desktopCreateTable, desktopEditRows, desktopExportTable, desktopFilterRows, desktopImportFiles, desktopImportFormats, desktopTable, withAppMessages } from "./tools/desktop-data.js";
+import { desktopStatistics, desktopStatisticsCatalog } from "./tools/desktop-stats.js";
 import type { ToolResult } from "./tools/runtime.js";
 import { log } from "./util/log.js";
 
@@ -32,6 +33,7 @@ const INSTRUCTIONS = `DataPro Desktop (APX-DataPro on this PC): work in the Data
 - The user keeps working while you do: every tool works through DataPro's own code, never the mouse, keyboard or screen, and never brings DataPro to the front. To see what DataPro shows (a table, a chart, a popup), use datapro_desktop_capture instead of asking the user or taking over the screen.
 - Importing: datapro_desktop_import takes CSV, TXT, Excel, AD3/AD5, STDF, Klarf, Pin Board, WAT.lot, MDM, S-parameter files and DataPro's plugin parsers; datapro_desktop_import_formats lists them for this DataPro. datapro_desktop_create_table makes a table from values.
 - Tables and rows: datapro_desktop_table (rename, duplicate, delete, freeze), datapro_desktop_edit_rows (add, set_value, delete), datapro_desktop_filter_rows (filter out/in, reset), datapro_desktop_export_table (CSV, Excel, HTML). Rows are chosen by index, range or where conditions. Deleting a table or rows needs the user's agreement first (confirm: true).
+- Statistics: datapro_desktop_statistics_catalog lists DataPro's analyses and each one's parameters; datapro_desktop_statistics runs one with DataPro's engine and returns the numbers. Quote DataPro's numbers; don't recompute them.
 - If a result has app_messages, DataPro showed those popups during the call; the connector closed them. Report them.
 
 This is DataPro Desktop, not DataPro Web. Use it only when the user asks for DataPro Desktop; never use it as a silent substitute for DataPro Web. Report what the tools return (verification counts, renamed tables, unsaved state).`;
@@ -271,6 +273,33 @@ server.registerTool(
     if (png) content.push({ type: "image" as const, data: (png as Buffer).toString("base64"), mimeType: "image/png" });
     return { content, isError: result.status === "error" };
   },
+);
+
+server.registerTool(
+  "datapro_desktop_statistics_catalog",
+  {
+    title: "DataPro Desktop statistical analyses",
+    description:
+      "The statistical analyses DataPro Desktop can run (descriptive, distribution, hypothesis tests, ANOVA, regression and machine-learning models, clustering, PCA/PLS, time series, CPK, SPC and control charts, gage studies, reliability, sample size). Without analysis: the list with keys and status. With analysis: its parameters (meaning, defaults, allowed values), an example and the result fields.",
+    inputSchema: { analysis: z.string().optional().describe("An analysis key, e.g. one_way_anova, cpk_normal, spc_IMR."), section: z.string().optional().describe("Only list one section, e.g. \"Hypothesis\", \"Quality\".") },
+  },
+  (a) => respond("datapro_desktop_statistics_catalog", () => desktopStatisticsCatalog(a))(),
+);
+
+server.registerTool(
+  "datapro_desktop_statistics",
+  {
+    title: "Run a DataPro Desktop statistical analysis",
+    description:
+      "Run one of DataPro Desktop's statistical analyses on a table with DataPro's own engine and return the numbers (test statistics, p-values, intervals, model coefficients, CPK, control limits and rule violations…). Parameters use DataPro's names from datapro_desktop_statistics_catalog; unset ones take DataPro's defaults. Confidence levels are fractions (95 is converted). rows limits the analysis to chosen rows (DataPro's Filter Out marks do not apply to statistics). Nothing is added to the workbook; long results are cut and the full result saved to full_result_path.",
+    inputSchema: {
+      analysis: z.string().describe("Analysis key from datapro_desktop_statistics_catalog."),
+      table: z.string().optional().describe("Table name or id; not needed for the distribution calculator, sample-size and acceptance-sampling analyses."),
+      params: z.record(z.string(), z.any()).optional().describe("The analysis's parameters, e.g. {\"responses\":[\"Vth\"],\"variables\":[\"LotID\"]}."),
+      rows: rowSelection.optional(),
+    },
+  },
+  (a) => respond("datapro_desktop_statistics", () => desktopStatistics(app, a as any))(),
 );
 
 async function shutdown(code = 0) {

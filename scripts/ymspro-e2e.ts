@@ -1,6 +1,6 @@
 /**
  * Live end-to-end check of the ymspro MCP server, run the way goose runs it (stdio, built server).
- * Needs a signed-in dedicated profile (`stellarmind-yield login`). Writes the results to
+ * Needs a signed-in dedicated profile (`stellarmind-mcp login`). Writes the results to
  * a timestamped file under <data dir>/ymspro and exits 1 if any check fails.
  *   npm run build && npx tsx scripts/ymspro-e2e.ts
  */

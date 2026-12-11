@@ -9,9 +9,11 @@ process.env.STELLARMIND_HEADLESS ??= "1"; // no visible window unless sign-in is
 // Subcommands for an installed copy. With no argument the process is the MCP server goose starts.
 const HELP = `stellarmind-yield: MCP server for goose (stdio); goose starts it with no arguments.
 
-  stellarmind-yield setup       add Stellarmind Yield and DataPro Desktop to goose (setup --help)
-  stellarmind-yield login       sign in to YMSPro / DataPro Web in the dedicated browser window
+  Set up goose and sign in with the stellarmind-mcp command:
+  stellarmind-mcp setup         add the three servers to goose (setup --help)
+  stellarmind-mcp login         sign in to YMSPro / DataPro Web in the dedicated browser window
   stellarmind-yield --version`;
+// setup and login below also stay here for notes that still use the older stellarmind-yield commands.
 const sub = process.argv[2];
 if (sub === "setup") {
   const { runSetup } = await import("./setup/goose.js");

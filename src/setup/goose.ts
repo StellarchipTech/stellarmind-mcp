@@ -295,7 +295,7 @@ function writeWithBackup(file: string, text: string, existed: boolean): void {
   writeFileSync(file, text);
 }
 
-const USAGE = `Usage: stellarmind-yield setup [--update | --remove] [--ask-first] [--dry-run] [--config <goose config.yaml>]
+const USAGE = `Usage: stellarmind-mcp setup [--update | --remove] [--ask-first] [--dry-run] [--config <goose config.yaml>]
 
 Adds the Stellarmind Yield, DataPro Desktop and YMSPro extensions to goose (goose Desktop and the goose CLI
 share one config file) and sets their tools to "always allow", so goose does not stop to ask before
@@ -307,7 +307,7 @@ A backup of each file is written next to it before any change.
   --dry-run    show what would change and write nothing
 Exit code 3: something you set differently was left as it is.`;
 
-/** `stellarmind-yield setup ...`; returns the process exit code. */
+/** `stellarmind-mcp setup ...`; returns the process exit code. */
 export async function runSetup(argv: string[]): Promise<number> {
   const flags = new Set(argv.filter((a) => a.startsWith("--")));
   if (flags.has("--help") || argv.includes("-h")) {
@@ -384,7 +384,7 @@ export async function runSetup(argv: string[]): Promise<number> {
     if (gooseRunning()) console.log("goose Desktop is running: quit and reopen it to load the change.");
   }
   if (mode !== "remove") {
-    console.log("\nIf you have not signed in to YMSPro on this PC yet: stellarmind-yield login  (DataPro Desktop needs no sign-in).");
+    console.log("\nIf you have not signed in to YMSPro on this PC yet: stellarmind-mcp login  (DataPro Desktop needs no sign-in).");
   }
   return plan.kept.length || perm?.kept.length ? 3 : 0;
 }

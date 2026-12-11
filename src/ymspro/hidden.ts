@@ -13,7 +13,7 @@ export interface BlockedWrite {
 }
 
 /**
- * Copy the portal cookies out of the dedicated sign-in profile (the one `stellarmind-yield login`
+ * Copy the portal cookies out of the dedicated sign-in profile (the one `stellarmind-mcp login`
  * signs in to). Attaches to the open dedicated window over its local debugging port when it is
  * running, else opens the profile headless just long enough to read them. Cookies stay in memory.
  */

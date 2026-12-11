@@ -1,7 +1,7 @@
 /**
  * End-to-end check over the real MCP stdio protocol: spawns the built server exactly as goose does
  * (node dist/server.js), then drives the six tools for the ProductCS fixture and asserts the
- * acceptance numbers. Needs a signed-in session (stellarmind-yield login). Usage: npm run build && npx tsx scripts/mcp-e2e.ts
+ * acceptance numbers. Needs a signed-in session (stellarmind-mcp login). Usage: npm run build && npx tsx scripts/mcp-e2e.ts
  */
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";

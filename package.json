@@ -5,6 +5,7 @@
   "description": "MCP servers for goose: Stellarmind Yield (YMSPro + DataPro Web + PowerPoint report), DataPro Desktop (drives the APX-DataPro app open on the PC) and YMSPro (operates APX-YMSPro in a hidden browser, read-only).",
   "type": "module",
   "bin": {
+    "stellarmind-mcp": "dist/cli.js",
     "stellarmind-yield": "dist/server.js",
     "datapro-desktop-mcp": "dist/desktop-server.js",
     "ymspro-mcp": "dist/ymspro-server.js"

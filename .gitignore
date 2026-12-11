@@ -8,7 +8,7 @@ discovery/
 # Packed releases (npm pack --pack-destination release): built from this source, shipped separately.
 release/
 *.tgz
-# Backups written by `stellarmind-yield setup` when run with --config inside the project, local tool settings.
+# Backups written by `stellarmind-mcp setup` when run with --config inside the project, local tool settings.
 *.bak-*
 .claude/
 .env

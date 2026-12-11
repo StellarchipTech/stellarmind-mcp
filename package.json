@@ -2,11 +2,12 @@
   "name": "stellarmind-mcp",
   "version": "0.3.0",
   "private": true,
-  "description": "MCP servers for goose: DataPro Desktop (drives the APX-DataPro app open on the PC without taking over the screen) and YMSPro (operates APX-YMSPro in a hidden browser, read-only).",
+  "description": "MCP servers for goose: DataPro Desktop (drives the APX-DataPro app open on the PC without taking over the screen), DataPro Web (the same tools on the portal's DataPro, in a hidden browser) and YMSPro (operates APX-YMSPro in a hidden browser, read-only).",
   "type": "module",
   "bin": {
     "stellarmind-mcp": "dist/cli.js",
     "datapro-desktop-mcp": "dist/desktop-server.js",
+    "datapro-web-mcp": "dist/web-server.js",
     "ymspro-mcp": "dist/ymspro-server.js"
   },
   "scripts": {
@@ -17,6 +18,8 @@
     "check-secrets": "tsx scripts/check-secrets.ts",
     "start:desktop": "node dist/desktop-server.js",
     "dev:desktop": "tsx src/desktop-server.ts",
+    "start:web": "node dist/web-server.js",
+    "dev:web": "tsx src/web-server.ts",
     "e2e:desktop": "node scripts/desktop-e2e.mjs",
     "prepack": "npm run build",
     "start:ymspro": "node dist/ymspro-server.js",

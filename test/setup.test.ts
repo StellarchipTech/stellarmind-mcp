@@ -62,14 +62,14 @@ const OLD_NODE_ENTRY = `  datapro-desktop:
 const parse = (s: string) => YAML.parse(s);
 const others = (s: string) => {
   const d = parse(s);
-  const { "datapro-desktop": _b, ymspro: _c, ...rest } = d.extensions;
+  const { "datapro-desktop": _b, "datapro-web": _w, ymspro: _c, ...rest } = d.extensions;
   return { ...d, extensions: rest };
 };
 
 describe("goose setup", () => {
-  it("adds both extensions and leaves every other line of the file untouched", () => {
+  it("adds all three extensions and leaves every other line of the file untouched", () => {
     const p = planGooseConfig(BASE, "add");
-    expect(p.added).toEqual(["datapro-desktop", "ymspro"]);
+    expect(p.added).toEqual(["datapro-desktop", "datapro-web", "ymspro"]);
     expect(parse(p.text!).extensions.ymspro.cmd).toBe("ymspro-mcp");
     const after = parse(p.text!);
     expect(after.extensions["stellarmind-yield"]).toBeUndefined();
@@ -88,7 +88,7 @@ describe("goose setup", () => {
     const once = planGooseConfig(BASE, "add").text!;
     const again = planGooseConfig(once, "add");
     expect(again.text).toBeNull();
-    expect(again.states).toEqual({ "datapro-desktop": "current", ymspro: "current" });
+    expect(again.states).toEqual({ "datapro-desktop": "current", "datapro-web": "current", ymspro: "current" });
   });
 
   it("never replaces an entry with other settings unless asked", () => {
@@ -109,7 +109,7 @@ describe("goose setup", () => {
   it("removes our entries and nothing else", () => {
     const set = planGooseConfig(BASE, "add").text!;
     const rm = planGooseConfig(set, "remove");
-    expect(rm.removed).toEqual(["datapro-desktop", "ymspro"]);
+    expect(rm.removed).toEqual(["datapro-desktop", "datapro-web", "ymspro"]);
     expect(rm.text).toBe(BASE);
     expect(planGooseConfig(BASE, "remove").text).toBeNull();
   });

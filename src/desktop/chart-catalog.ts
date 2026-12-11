@@ -1135,7 +1135,7 @@ export const CHART_CATALOG: ChartEntry[] = [
    "yAxisArr": {
     "required": true,
     "multiple": true,
-    "style": "agg",
+    "style": "agg_bracket",
     "aggregation": "Count",
     "meaning": "Bar values; each item must carry an aggregation (Count/Mean/Median/Sum/...) ('Please select YAxis with aggregation'). UI title 'YAxis' (split name YAxisSplit)"
    },

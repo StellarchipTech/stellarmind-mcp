@@ -44,6 +44,12 @@ export const EXTENSIONS: Record<string, GooseExtension> = {
     "datapro-desktop-mcp",
     "Drive the DataPro Desktop (APX-DataPro) window open on this PC without taking over the screen: import, tables and rows, statistics, charts, semiconductor maps, transforms, dashboards, PowerPoint export, configurations and scripts",
   ),
+  "datapro-web": entry(
+    "datapro-web",
+    "DataPro Web",
+    "datapro-web-mcp",
+    "Work in DataPro Web workbooks on the portal in a hidden browser, with the same tools as DataPro Desktop: import, tables and rows, statistics, charts, semiconductor maps, transforms, dashboards, PowerPoint export, configurations and scripts; open, save and close workbooks",
+  ),
   ymspro: entry(
     "ymspro",
     "YMSPro",
@@ -275,7 +281,7 @@ export async function listServerTools(): Promise<string[]> {
   const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
   const { StdioClientTransport } = await import("@modelcontextprotocol/sdk/client/stdio.js");
   const { PACKAGE_ROOT } = await import("../config.js");
-  const servers: Record<string, string> = { "datapro-desktop": "desktop-server.js", ymspro: "ymspro-server.js" };
+  const servers: Record<string, string> = { "datapro-desktop": "desktop-server.js", "datapro-web": "web-server.js", ymspro: "ymspro-server.js" };
   const names: string[] = [];
   for (const [key, file] of Object.entries(servers)) {
     const transport = new StdioClientTransport({ command: process.execPath, args: [join(PACKAGE_ROOT, "dist", file)], stderr: "ignore" });
@@ -303,7 +309,7 @@ function writeWithBackup(file: string, text: string, existed: boolean): void {
 
 const USAGE = `Usage: stellarmind-mcp setup [--update | --remove] [--ask-first] [--dry-run] [--config <goose config.yaml>]
 
-Adds the DataPro Desktop and YMSPro extensions to goose (goose Desktop and the goose CLI
+Adds the DataPro Desktop, DataPro Web and YMSPro extensions to goose (goose Desktop and the goose CLI
 share one config file) and sets their tools to "always allow", so goose does not stop to ask before
 each one. Existing entries or tool permissions you set otherwise are left as they are unless --update.
 A backup of each file is written next to it before any change.
@@ -392,7 +398,7 @@ export async function runSetup(argv: string[]): Promise<number> {
     if (gooseRunning()) console.log("goose Desktop is running: quit and reopen it to load the change.");
   }
   if (mode !== "remove") {
-    console.log("\nIf you have not signed in to YMSPro on this PC yet: stellarmind-mcp login  (DataPro Desktop needs no sign-in).");
+    console.log("\nIf you have not signed in to YMSPro on this PC yet: stellarmind-mcp login  (YMSPro and DataPro Web share it; DataPro Desktop needs none).");
   }
   return plan.kept.length || perm?.kept.length ? 3 : 0;
 }

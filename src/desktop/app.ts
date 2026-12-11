@@ -121,7 +121,7 @@ const IN_PAGE = {
 };
 
 /** Helpers available to code passed to DataProDesktop.run (see there). */
-const IN_APP_PRELUDE = `
+export const IN_APP_PRELUDE = `
 const $root = document.querySelector("#app").__vue__;
 const $s = $root.$store;
 const $find = (name) => { let r = null; (function w(v) { if (r) return; if (v.$options.name === name) r = v; else v.$children.forEach(w); })($root); return r; };
@@ -261,8 +261,10 @@ ${body}
   return { error: $msg(e), messages: __mine() };
 }
 })(${JSON.stringify(arg ?? null)})`)) as { value?: T; error?: string; messages: string[] };
-    this.appMessages.push(...r.messages);
-    if (r.error !== undefined) throw new Error(r.messages.length ? `${r.error} (DataPro said: ${r.messages.join(" | ")})` : r.error);
+    // A popup whose only text is its Close button (DataPro Web's empty notice) carries no message.
+    const messages = r.messages.filter((m) => m && !/^\s*Close\s*$/.test(m));
+    this.appMessages.push(...messages);
+    if (r.error !== undefined) throw new Error(messages.length ? `${r.error} (DataPro said: ${messages.join(" | ")})` : r.error);
     return r.value as T;
   }
 

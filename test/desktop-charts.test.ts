@@ -14,8 +14,8 @@ describe("DataPro Desktop charts", () => {
 
   it("builds aggregated items and line X items as DataPro saves them", () => {
     const bar: any = buildChartOptions(findChart("barplot"), T, { x: "Lot", y: "Mean(Vth)" }, cols);
-    expect(bar.yAxisArr[0]).toMatchObject({ aggregation: "Mean", value: "Vth", id: "Mean(Vth)", label: "Mean(Vth)" });
-    expect(bar.XAxis[0]).toEqual({ value: "Lot", label: "Lot", aliasName: "" });
+    expect(bar.yAxisArr[0]).toMatchObject({ aggregation: "Mean", value: "Vth", id: "Mean([Vth])", label: "Mean([Vth])", formula: "Mean([Vth])" });
+    expect(bar.XAxis[0]).toEqual({ id: "Lot", value: "Lot", label: "Lot", aliasName: "", aggregation: "None", formula: "Lot" });
     const line: any = buildChartOptions(findChart("line"), T, { x: "Lot", y: "Vth" }, cols);
     expect(line.yAxisArr[0]).toMatchObject({ aggregation: "Median", formula: "Median([Vth])" });
     expect(line.XAxis[0]).toMatchObject({ aggregation: "None", formula: "Lot" });

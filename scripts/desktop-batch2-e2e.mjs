@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SERVER, tool } from "./datapro-target.mjs";
 
 const [outDir] = process.argv.slice(2);
 if (!outDir) {
@@ -20,8 +21,8 @@ if (!outDir) {
 mkdirSync(outDir, { recursive: true });
 const dist = (f) => fileURLToPath(new URL(`../dist/${f}`, import.meta.url));
 const c = new Client({ name: "desktop-batch2-e2e", version: "0" });
-await c.connect(new StdioClientTransport({ command: process.execPath, args: [dist("desktop-server.js")], stderr: "ignore" }));
-const call = async (name, args = {}) => JSON.parse((await c.callTool({ name, arguments: args }, undefined, { timeout: 600_000 })).content[0].text);
+await c.connect(new StdioClientTransport({ command: process.execPath, args: [dist(SERVER)], stderr: "ignore" }));
+const call = async (name, args = {}) => JSON.parse((await c.callTool({ name: tool(name), arguments: args }, undefined, { timeout: 600_000 })).content[0].text);
 let failed = 0;
 const check = (name, ok, detail = "") => {
   if (!ok) failed++;

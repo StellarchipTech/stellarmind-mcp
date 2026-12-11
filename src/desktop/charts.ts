@@ -57,7 +57,8 @@ function parseAgg(v: string): { col: string; agg?: string } {
 
 function styleOf(e: ChartEntry, role: string): ChartRole["style"] {
   const r = e.roles[role];
-  if ((e.key === "line" || e.key === "areaChart") && role === "XAxis") return "formula";
+  // Category axes sent with an explicit "no aggregation" (DataPro Web 4.6 reads the bar plot's X that way).
+  if ((e.key === "line" || e.key === "areaChart" || e.key === "barplot") && role === "XAxis") return "formula";
   if (role === "LineChartOutput" && r.style === "plain" && e.roles.yAxisArr && e.roles.yAxisArr.style !== "plain") return e.roles.yAxisArr.style;
   return r.style;
 }
@@ -132,7 +133,13 @@ const $render = async (sheetId, timeoutMs) => {
   const t0 = Date.now();
   let seen = 0, last = "", popup = null;
   const before = new Set($dialogs().map((d) => d.el));
-  const newPopup = () => { const d = $dialogs().find((x) => !before.has(x.el)); return d ? d.text : null; };
+  const newPopup = () => {
+    const d = $dialogs().find((x) => !before.has(x.el));
+    if (!d) return null;
+    // DataPro Web's empty notice (a picture and a Close button) carries no message: close it and keep waiting.
+    if (/^\\s*Close\\s*$/.test(d.text)) { before.add(d.el); d.close(); return null; }
+    return d.text;
+  };
   const busy = (el) => {
     if (!el) return true;
     const b = el.getBoundingClientRect();
@@ -169,7 +176,7 @@ const $render = async (sheetId, timeoutMs) => {
   const legend = p && Array.isArray(p.allLegendList) ? p.allLegendList.map((l) => (l && (l.name || l.label || l.value)) ?? l).slice(0, 200) : [];
   return {
     rect: r && r.width > 0 ? { x: Math.max(0, r.x), y: Math.max(0, r.y), width: r.width, height: r.height } : null,
-    error: popup ? "DataPro: " + popup.replace(/\s+/g, " ").replace(/ ?Close$/, "").trim() : (txt.match(errRe) || [])[1] || null,
+    error: popup ? "DataPro: " + popup.replace(/\\s+/g, " ").replace(/ ?Close$/, "").trim() : (txt.match(errRe) || [])[1] || null,
     data, ranges, legend: JSON.parse(JSON.stringify(legend)),
     rendered_ms: Date.now() - t0,
     still_drawing: busy(el),

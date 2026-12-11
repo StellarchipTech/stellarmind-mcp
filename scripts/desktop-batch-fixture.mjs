@@ -6,9 +6,11 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { SERVER, WEB, tool as target } from "./datapro-target.mjs";
 
 // Sample the foreground process throughout the run, including between MCP replies.
 async function watchForeground() {
+  if (WEB) return () => false; // DataPro Web runs in a hidden browser: there is no window to come forward.
   if (process.platform !== "win32") throw new Error("Run the desktop foreground check on Windows.");
   const ps = `
     Add-Type -Name Window -Namespace Batch -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out int p);'
@@ -52,7 +54,7 @@ export async function runBatch(batch, run) {
   const prefix = `b${batch}_${randomUUID().slice(0, 8)}_`;
   const client = new Client({ name: `desktop-batch${batch}-e2e`, version: "1" });
   const stopWatch = await watchForeground();
-  const raw = (tool, args = {}) => client.callTool({ name: `datapro_desktop_${tool}`, arguments: args }, undefined, { timeout: 300_000 });
+  const raw = (tool, args = {}) => client.callTool({ name: target(`datapro_desktop_${tool}`), arguments: args }, undefined, { timeout: 300_000 });
   const call = async (tool, args) => JSON.parse((await raw(tool, args)).content[0].text);
   const ok = async (tool, args) => {
     const r = await call(tool, args);
@@ -72,7 +74,7 @@ export async function runBatch(batch, run) {
   };
   let start;
   try {
-    const server = fileURLToPath(new URL("../dist/desktop-server.js", import.meta.url));
+    const server = fileURLToPath(new URL(`../dist/${SERVER}`, import.meta.url));
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { ...process.env, STELLARMIND_STATE_DIR: dir }, stderr: "ignore" }));
     start = await snapshot();
     assert.equal(start.dialogs.length, 0, "Close existing DataPro dialogs before running.");

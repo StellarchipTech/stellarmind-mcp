@@ -7,6 +7,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SERVER, tool } from "./datapro-target.mjs";
 
 const [outDir, csv] = process.argv.slice(2);
 if (!outDir || !csv) {
@@ -21,9 +22,9 @@ async function connect(file) {
   await c.connect(new StdioClientTransport({ command: process.execPath, args: [dist(file)], stderr: "ignore" }));
   return c;
 }
-const desk = await connect("desktop-server.js");
+const desk = await connect(SERVER);
 const call = async (c, name, args = {}) => {
-  const r = await c.callTool({ name, arguments: args }, undefined, { timeout: 600_000 });
+  const r = await c.callTool({ name: tool(name), arguments: args }, undefined, { timeout: 600_000 });
   return JSON.parse(r.content[0].text);
 };
 let failed = 0;

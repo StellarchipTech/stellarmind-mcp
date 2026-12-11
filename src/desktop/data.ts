@@ -151,6 +151,11 @@ export async function importFiles(app: Desktop, files: string[], opts: ImportOpt
   if (format === "pinboard" && paths.length > 1 && !opts.separate_tables) throw new Error("Pin Board files load one at a time; pass separate_tables: true or one file.");
 
   const groups: string[][] = opts.separate_tables || !def.merge ? paths.map((p) => [p]) : [paths];
+  // DataPro Web reads uploaded copies on the server; DataPro Desktop reads the PC's files directly.
+  const staged = new Map<string, string>();
+  const stager = (app as { stageFiles?: (p: string[]) => Promise<string[]> }).stageFiles;
+  if (stager) (await stager.call(app, paths)).forEach((u, i) => staged.set(paths[i], u));
+  const uri = (p: string) => staged.get(p) ?? p;
   const payloads: Record<string, unknown>[] = [];
   for (const g of groups) {
     if (format === "parser") {
@@ -159,7 +164,7 @@ export async function importFiles(app: Desktop, files: string[], opts: ImportOpt
       const p = all.find((x) => x.id.toLowerCase() === want) ?? all.find((x) => x.name.toLowerCase() === want);
       if (!p) throw new Error(`No DataPro parser "${opts.parser}". Parsers: ${all.map((x) => x.name).join(", ") || "none"}.`);
       const type = PARSER_LISTS.find((x) => x[0] === p.kind)![2];
-      payloads.push({ type, parserId: p.id, fileUri: g });
+      payloads.push({ type, parserId: p.id, fileUri: g.map(uri) });
     } else if (format === "stdf") {
       const names = opts.stdf_tables?.length ? opts.stdf_tables : Object.keys(STDF_TABLES);
       const bad = names.filter((n) => !(n in STDF_TABLES));
@@ -169,32 +174,33 @@ export async function importFiles(app: Desktop, files: string[], opts: ImportOpt
         retestMerge: false,
         prefix: opts.table_prefix ?? "",
         tableTypes: names.map((n) => STDF_TABLES[n]),
-        stdfConfig: { paramDisplay: 1, paramSetting: 1, fileList: g, ecidRequest: { parsing: false, ecidInfos: [] }, retestConfig: { retestMerge: false, fileRetestConfigs: [] } },
+        stdfConfig: { paramDisplay: 1, paramSetting: 1, fileList: g.map(uri), ecidRequest: { parsing: false, ecidInfos: [] }, retestConfig: { retestMerge: false, fileRetestConfigs: [] } },
       });
     } else if (format === "excel") {
       const per: Record<string, unknown>[] = [];
       for (const f of g) {
-        const r = await app.run<string[]>(`const r = await $s.dispatch("report/getExcelSheetNames", { excelFile: arg }); return r.data.data || [];`, f);
+        const r = await app.run<string[]>(`const r = await $s.dispatch("report/getExcelSheetNames", { excelFile: arg }); return r.data.data || [];`, uri(f));
         const sheets = opts.sheets === "all" ? r : opts.sheets?.length ? opts.sheets : r.slice(0, 1);
         const missing = sheets.filter((s) => !r.includes(s));
         if (missing.length) throw new Error(`${f} has no sheet ${missing.join(", ")}; sheets: ${r.join(", ")}.`);
-        if (opts.merge_sheets) per.push({ type: "from_excel", fileUri: [f], mergeSheets: [sheets], mergeSheet: true, mergeExcel: false });
-        else per.push({ type: "from_excel", fileUri: [f], sheets });
+        if (opts.merge_sheets) per.push({ type: "from_excel", fileUri: [uri(f)], mergeSheets: [sheets], mergeSheet: true, mergeExcel: false });
+        else per.push({ type: "from_excel", fileUri: [uri(f)], sheets });
       }
       if (g.length > 1 && opts.merge_sheets) {
-        payloads.push({ type: "from_excel", fileUri: g, mergeSheets: per.map((p: any) => p.mergeSheets[0]), mergeExcel: true, mergeSheet: true });
+        payloads.push({ type: "from_excel", fileUri: g.map(uri), mergeSheets: per.map((p: any) => p.mergeSheets[0]), mergeExcel: true, mergeSheet: true });
       } else payloads.push(...per);
     } else if (format === "txt") {
-      payloads.push({ type: "from_txt", fileUri: g, separator: opts.separator ?? sniffSeparator(g[0]), separatorMerged: false });
+      payloads.push({ type: "from_txt", fileUri: g.map(uri), separator: opts.separator ?? sniffSeparator(g[0]), separatorMerged: false });
     } else {
-      payloads.push({ type: def.sourceType, fileUri: g });
+      payloads.push({ type: def.sourceType, fileUri: g.map(uri) });
     }
   }
 
   const created = await app.run<{ tables: any[]; errors: string[] }>(
     `
     const tables = [], errors = [];
-    const ids = async () => { const r = await $s.dispatch("report/getAllTables"); const l = (r && r.data) || $s.state.report.tableList; return new Set(l.map((t) => t.id)); };
+    // The store's table list after a refresh (DataPro Web returns it wrapped one level deeper than Desktop).
+    const ids = async () => { const r = await $s.dispatch("report/getAllTables"); const l = [r && r.data, r && r.data && r.data.data, $s.state.report.tableList].find(Array.isArray) || []; return new Set(l.map((t) => t.id)); };
     for (const postData of arg) {
       const before = await ids();
       const good = [];
@@ -422,12 +428,14 @@ export async function filterRows(app: Desktop, tableId: string, mode: "filter_ou
       await $cb("chart/filterInRows", { data: { tableId: id, type: "by_index", sortId: id + "_0", rows: { encoded: true, data: runs } } });
     }
     await $refresh(id);
-    const base = (performance.getEntriesByType("resource").map((e) => e.name).find((u) => /\\/api\\/v1\\/g\\//.test(u)) || "").match(/^https?:\\/\\/[^/]+/);
-    let n = null;
-    if (base) { try { n = Number(await (await fetch(base[0] + "/api/v1/g/data/hasRowsFilterOut?tableId=" + id)).text()); } catch (e) {} }
-    return { filtered_out_rows: Number.isFinite(n) ? n : null };`,
+    return { filtered_out_rows: null };`,
     { id: tableId, mode, runs: encodeRuns(indexes) },
-  );
+  ).then(async (r) => {
+    // DataPro's count of filtered-out rows, from its backend (Desktop: a bare number; Web: { data }).
+    const c = await app.request<any>("/api/v1/g/data/hasRowsFilterOut", { query: { tableId } }).catch(() => null);
+    const n = typeof c === "number" ? c : Number(c?.data);
+    return { ...r, filtered_out_rows: Number.isFinite(n) ? n : null };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -435,6 +443,21 @@ export async function filterRows(app: Desktop, tableId: string, mode: "filter_ou
 // ---------------------------------------------------------------------------------------------
 
 export async function exportTable(app: Desktop, tableId: string, format: "csv" | "excel" | "html", file: string, columns: string[] = []) {
+  if ((app as { kind?: string }).kind === "web") {
+    // DataPro Web sends the file to the browser; bring its bytes back and write them on this PC.
+    const web = { csv: "report/exportCSVTableByFiltersNew", excel: "report/exportExcelTableByFilters", html: "report/exportHtmlTableByFilters" }[format];
+    const b64 = await app.run<string>(
+      `const r = await $s.dispatch(arg.action, { tableId: arg.id, filters: [], columns: arg.columns, allRows: true, sorted: false, sortInfos: [], responseType: "blob" });
+       const blob = r && r.data;
+       if (!(blob instanceof Blob)) throw new Error($msg(r));
+       if (/json/.test(blob.type)) { const j = JSON.parse(await blob.text()); if (j.code !== undefined && j.code !== 0) throw new Error($msg({ data: j })); }
+       return await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });`,
+      { action: web, id: tableId, columns },
+    );
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(file, Buffer.from(b64, "base64"));
+    return;
+  }
   const action = { csv: "report/exportCSVTableByFilters", excel: "report/exportExcelTableByFilters", html: "report/exportHtmlTableByFilters" }[format];
   await app.run(
     `const r = await $s.dispatch(arg.action, { tableId: arg.id, file: arg.file, filters: [], columns: arg.columns, allRows: true, sorted: false, sortInfos: [] });

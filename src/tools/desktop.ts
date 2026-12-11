@@ -2,7 +2,8 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "nod
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { parseCsv } from "../core/dataset.js";
 import { mean, quantile, round, stdev } from "../core/stats.js";
-import { DP_TYPE, type TableReader } from "../datapro/adapter.js";
+import { DataProWorkspaceLimitError, DP_TYPE, type TableReader } from "../datapro/adapter.js";
+import { LoginRequiredError } from "../browser/session.js";
 import { verifyCsvTable } from "../datapro/verify.js";
 import { DesktopNotConnectableError, DesktopNotInstalledError, type UiState } from "../desktop/app.js";
 import { userStateDir } from "../util/platform.js";
@@ -28,6 +29,12 @@ export async function desktopGuard(fn: () => Promise<ToolResult>): Promise<ToolR
   } catch (e) {
     if (e instanceof DesktopNotConnectableError) return { status: "restart_required", message: e.message };
     if (e instanceof DesktopNotInstalledError) return { status: "not_installed", message: e.message };
+    // DataPro Web (same tools): sign-in, workspace slots, workbook state.
+    if (e instanceof LoginRequiredError)
+      return { status: "login_required", environment: e.environment, message: "The portal sign-in is missing or expired, so nothing was done. Call datapro_web_status with sign_in: true (it opens the sign-in page for the user), then retry." };
+    if (e instanceof DataProWorkspaceLimitError) return { status: "workspace_limit", message: e.message, open_workspaces: e.open.map((w) => ({ workbook_id: w.workbookId, name: w.workbookName, temporary: w.temp, workspace_id: w.workspaceId })) };
+    const code = (e as { code?: string }).code;
+    if (code === "unsaved_changes" || code === "no_workbook") return { status: code, message: (e as Error).message };
     return { status: "error", message: (e as Error).message };
   }
 }

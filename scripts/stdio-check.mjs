@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const SERVERS = [
   { file: "desktop-server.js", tools: 25, call: "datapro_desktop_status" },
+  { file: "web-server.js", tools: 27, call: "datapro_web_list_workbooks" },
   { file: "ymspro-server.js", tools: 31, call: "ymspro_status" },
 ];
 

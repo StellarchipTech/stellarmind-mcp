@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { chromium } from "playwright-core";
+import { SERVER, tool } from "./datapro-target.mjs";
 
 const [outDir, demoArg] = process.argv.slice(2);
 if (!outDir) {
@@ -24,8 +25,8 @@ const demo = demoArg && existsSync(demoArg) ? (existsSync(join(demoArg, "Demo_Wo
 const dist = (f) => fileURLToPath(new URL(`../dist/${f}`, import.meta.url));
 
 const c = new Client({ name: "desktop-batch1-e2e", version: "0" });
-await c.connect(new StdioClientTransport({ command: process.execPath, args: [dist("desktop-server.js")], stderr: "ignore" }));
-const raw = (name, args = {}) => c.callTool({ name, arguments: args }, undefined, { timeout: 600_000 });
+await c.connect(new StdioClientTransport({ command: process.execPath, args: [dist(SERVER)], stderr: "ignore" }));
+const raw = (name, args = {}) => c.callTool({ name: tool(name), arguments: args }, undefined, { timeout: 600_000 });
 const call = async (name, args = {}) => JSON.parse((await raw(name, args)).content[0].text);
 let failed = 0;
 let skipped = 0;
@@ -61,7 +62,7 @@ const tablesBefore = await tableIds();
 
 const tools = (await c.listTools()).tools.map((t) => t.name);
 const want = ["datapro_desktop_import_formats", "datapro_desktop_create_table", "datapro_desktop_table", "datapro_desktop_edit_rows", "datapro_desktop_filter_rows", "datapro_desktop_export_table", "datapro_desktop_capture"];
-check("batch 1 tools listed", want.every((t) => tools.includes(t)), `${tools.length} tools`);
+check("batch 1 tools listed", want.every((t) => tools.includes(tool(t))), `${tools.length} tools`);
 
 const st = await call("datapro_desktop_status");
 check("status ok", st.status === "ok", `DataPro ${st.app?.version}, ${st.tables?.length} tables open, popups ${st.open_dialogs?.length ?? 0}`);

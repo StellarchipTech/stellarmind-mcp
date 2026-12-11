@@ -36,6 +36,22 @@ export async function profileCookies(env: EnvironmentConfig): Promise<Cookie[]> 
 }
 
 /**
+ * The portal sign-in cookies, plus the same values under the names DataPro Web's pages read
+ * (apx_token / apx_user_info); YMSPro and the sign-in page write de_token / de_user_info.
+ */
+export function withAppCookieNames(cookies: Cookie[]): Cookie[] {
+  const out = [...cookies];
+  for (const c of cookies) {
+    const alias = c.name.replace(/^de_(token|user_info)$/, "apx_$1");
+    if (alias !== c.name && !cookies.some((k) => k.name === alias && k.domain === c.domain)) out.push({ ...c, name: alias });
+  }
+  return out;
+}
+
+/** Sign-out calls: a hidden page must never end the user's portal session (see HiddenSession). */
+export const SIGN_OUT_PATH = /\/(loginOut|logout|logOut|signOut|signout)(\/|$)/;
+
+/**
  * A YMSPro session that lives entirely in an invisible (headless) browser. It reuses the sign-in
  * of the dedicated profile, never shows a window and never touches the engineer's own browser,
  * so the engineer keeps using the PC while the agent works. In read-only mode every request that
@@ -72,8 +88,18 @@ export class HiddenSession extends PortalSession {
     if (!exe) throw new Error(`No ${this.env.browserChannel} browser found; install it or set STELLARMIND_BROWSER_PATH.`);
     this.hBrowser = await chromium.launch({ executablePath: exe, headless: true, args: ["--no-first-run", "--no-default-browser-check"] });
     const ctx = await this.hBrowser.newContext({ viewport: { width: 1600, height: 1000 }, acceptDownloads: true, locale: "en-US" });
-    await ctx.addCookies(cookies);
+    await ctx.addCookies(withAppCookieNames(cookies));
     const host = new URL(this.env.baseUrl).host;
+    // The portal's sign-in page signs the session out when it opens. A hidden page that gets sent
+    // there (an app that does not recognise the session) would end the user's sign-in on every
+    // program that shares it, so sign-out calls never leave this browser.
+    await ctx.route(
+      (u) => u.host === host && SIGN_OUT_PATH.test(u.pathname),
+      async (route) => {
+        this.blocked.push({ at: new Date().toISOString(), method: route.request().method(), path: new URL(route.request().url()).pathname, reason: "sign-out (would end the user's session)" });
+        await route.abort("blockedbyclient");
+      },
+    );
     if (this.readOnly) {
       await ctx.route(
         (u) => u.host === host && u.pathname.startsWith("/api/"),
@@ -116,7 +142,7 @@ export class HiddenSession extends PortalSession {
     const ctx = await this.context();
     const cookies = await profileCookies(this.env);
     await ctx.clearCookies();
-    await ctx.addCookies(cookies);
+    await ctx.addCookies(withAppCookieNames(cookies));
   }
 
   /** Throw login_required unless the hidden browser has a valid YMSPro session. */

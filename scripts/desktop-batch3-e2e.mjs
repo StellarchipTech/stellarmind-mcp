@@ -10,6 +10,9 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SERVER, WEB, tool } from "./datapro-target.mjs";
+// DataPro Web 4.6.2 on the demo portal: the CDF page calls stats/crossTable/hasNonPositive, which the server answers with 404.
+const WEB_SERVER_LIMITS = new Set(WEB ? ["cdf"] : []);
 
 const [outDir] = process.argv.slice(2);
 if (!outDir) {
@@ -19,8 +22,8 @@ if (!outDir) {
 mkdirSync(outDir, { recursive: true });
 const dist = (f) => fileURLToPath(new URL(`../dist/${f}`, import.meta.url));
 const c = new Client({ name: "desktop-batch3-e2e", version: "0" });
-await c.connect(new StdioClientTransport({ command: process.execPath, args: [dist("desktop-server.js")], stderr: "ignore" }));
-const raw = (name, args = {}) => c.callTool({ name, arguments: args }, undefined, { timeout: 600_000 });
+await c.connect(new StdioClientTransport({ command: process.execPath, args: [dist(SERVER)], stderr: "ignore" }));
+const raw = (name, args = {}) => c.callTool({ name: tool(name), arguments: args }, undefined, { timeout: 600_000 });
 const call = async (name, args = {}) => JSON.parse((await raw(name, args)).content[0].text);
 let failed = 0;
 const check = (name, ok, detail = "") => {
@@ -94,7 +97,8 @@ for (const ch of cat.charts) {
   if (!roles) continue;
   const res = await call("datapro_desktop_chart", { table: T, chart: ch.key, roles, sheet_name: `b3 ${ch.key}`, timeout_seconds: 20, picture_path: join(outDir, `b3_all_${ch.key}.png`) });
   summary.push({ chart: ch.key, catalog_status: ch.status, status: res.status, drawn: res.drawn, problem: res.problem ?? res.message, still_drawing: res.still_drawing, ms: res.draw_ms });
-  if (ch.status === "verified") check(`${ch.key} drawn`, res.status === "ok" && res.drawn, res.problem ?? res.message ?? `${res.draw_ms} ms`);
+  if (WEB_SERVER_LIMITS.has(ch.key)) console.log(`INFO ${ch.key} (portal server limit): ${res.drawn ? "drawn" : "not drawn"}`);
+  else if (ch.status === "verified") check(`${ch.key} drawn`, res.status === "ok" && res.drawn, res.problem ?? res.message ?? `${res.draw_ms} ms`);
   else console.log(`INFO ${ch.key} (${ch.status.split(":")[0]}): ${res.drawn ? "drawn" : res.problem ?? (res.still_drawing ? "still drawing" : res.message)}`);
 }
 writeFileSync(join(outDir, "b3_summary.json"), JSON.stringify(summary, null, 1));

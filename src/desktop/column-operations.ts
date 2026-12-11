@@ -158,7 +158,13 @@ async function sourceFor(app: DataProDesktop, targetId: string, source: string, 
 }
 
 async function validateExpression(app: DataProDesktop, tableId: string, expr: string) {
-  await app.request("/api/v1/g/table/column/validate2", { body: { tableId, expr } });
+  try {
+    await app.request("/api/v1/g/table/column/validate2", { body: { tableId, expr } });
+  } catch (e) {
+    // DataPro 4.6 (DataPro Web) checks only conditions with validate2; formulas go to validate.
+    if (!/Invalid condition/i.test((e as Error).message)) throw e;
+    await app.request("/api/v1/g/table/column/validate", { body: { tableId, expr } });
+  }
 }
 
 interface ModelInfo { id: string; name: string; modelType?: string; variables?: string[]; responses?: string[] }
